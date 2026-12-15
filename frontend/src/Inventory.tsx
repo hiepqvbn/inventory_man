@@ -1,7 +1,7 @@
 import { useState, type FormEvent, type ReactNode } from 'react'
 import { Archive, ChevronDown, ChevronRight, ExternalLink, Pencil, Search, X } from 'lucide-react'
 import {
-  conditions, formatDate, frequencies, newId, optionalInteger, optionalWebLink, purposes, request, statuses, yen,
+  conditions, formatDate, frequencies, newId, optionalInteger, optionalWebLink, purposes, request, selectableStatuses, yen,
   type Condition, type Frequency, type Item, type ItemInput, type Purpose, type Status,
 } from './api'
 import { CategoryInput, DeleteControl, Empty, InlineError, PriceInput, PurposeInput, Sheet, useAction } from './ui'
@@ -122,7 +122,7 @@ export function InventoryPage({ items, filters, setFilters, categories, tagOptio
         <div className={showTagFilter ? 'filter-row filter-row-with-tags' : 'filter-row'}>
           <Filter name="Category" value={filters.category} values={categories} onChange={(category) => setFilters({ ...filters, category })} />
           <Filter name="Purpose" value={filters.purpose} values={purposes} onChange={(purpose) => setFilters({ ...filters, purpose: purpose as Filters['purpose'] })} />
-          <Filter name="Status" value={filters.status} values={statuses} onChange={(status) => setFilters({
+          <Filter name="Status" value={filters.status} values={selectableStatuses} onChange={(status) => setFilters({
             ...filters, status, ownedOnly: filters.ownedOnly && isOwnedStatus(status),
           })} />
           {showTagFilter && <Filter name="Tag" value={filters.tag} values={tagOptions} onChange={(tag) => setFilters({ ...filters, tag })} />}
@@ -292,7 +292,10 @@ export function ItemEditor({ item, defaults, categories, tagOptions, onClose, on
             </select>
           </label>
           <label className="field"><span>Status</span>
-            <select aria-label="Status" value={status} onChange={(event) => setStatus(event.target.value as Status)}>{statuses.map((option) => <option key={option}>{option}</option>)}</select>
+            <select aria-label="Status" value={status} onChange={(event) => setStatus(event.target.value as Status)}>
+              {status === 'Discarded' && <option disabled hidden>Discarded</option>}
+              {selectableStatuses.map((option) => <option key={option}>{option}</option>)}
+            </select>
           </label>
           <label className="field"><span>Notes</span><textarea maxLength={5000} rows={3} value={notes} onChange={(event) => setNotes(event.target.value)} /></label>
         </div>

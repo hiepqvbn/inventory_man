@@ -1,13 +1,13 @@
 export const purposes = ['Life', 'Work', 'Growth', 'Fun'] as const
 export const conditions = ['Like new', 'Good', 'Fair', 'Needs repair', 'Broken'] as const
 export const frequencies = ['Daily', 'Weekly', 'Monthly', 'Rarely', 'Never'] as const
-export const statuses = ['Keep', 'Underused', 'Needs repair', 'To sell', 'Sold', 'Donated', 'Discarded'] as const
+export const selectableStatuses = ['Keep', 'Underused', 'Needs repair', 'To sell', 'Sold', 'Donated'] as const
 export const decisions = ['Waiting', 'Approved', 'Skipped', 'Purchased'] as const
 
 export type Purpose = typeof purposes[number]
 export type Condition = typeof conditions[number]
 export type Frequency = typeof frequencies[number]
-export type Status = typeof statuses[number]
+export type Status = typeof selectableStatuses[number] | 'Discarded'
 export type Decision = typeof decisions[number]
 export type Theme = 'system' | 'light' | 'dark'
 

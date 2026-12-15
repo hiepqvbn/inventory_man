@@ -69,7 +69,7 @@ Add from a filtered Inventory list to reuse its category and purpose. Open **Opt
 
 Under **Optional details**, **Purchased** accepts an exact date, a month and year, or a year alone. Inventory keeps the precision you entered. Home shows the original purchase cost of items you still own, including active sale listings. Monthly purchases, category spending, and recent purchases include Sold, Donated, and Discarded items. Monthly and recent views use recorded purchase months, while category and yearly spending also include known costs with partial or missing dates. Category percentages use the sum of all known purchase costs. The wishlist shortcut counts Waiting and Approved items and sums their recorded estimates.
 
-Item statuses are Keep, Underused, Needs repair, To sell, Sold, Donated, and Discarded. Sold, Donated, and Discarded items stay in Inventory for reference and are excluded from ownership totals.
+The status picker offers Keep, Underused, Needs repair, To sell, Sold, and Donated. Existing Discarded records can be found by name in Inventory. Sold, Donated, and Discarded items stay in Inventory for reference and are excluded from ownership totals.
 
 Open **Cost per month** to compare the lowest costs among items you own. It divides the purchase price by time owned, with a minimum of one month. Known free items show ¥0. A month or year entry estimates age at its midpoint and shows ≈. A year-only purchase from this year needs a month or exact date to calculate the monthly cost.
 
