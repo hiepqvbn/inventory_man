@@ -1,0 +1,346 @@
+import { useState, type FormEvent, type ReactNode } from 'react'
+import { Archive, ChevronDown, ChevronRight, ExternalLink, Pencil, Search, X } from 'lucide-react'
+import {
+  conditions, formatDate, frequencies, newId, optionalInteger, optionalWebLink, purposes, request, statuses, yen,
+  type Condition, type Frequency, type Item, type ItemInput, type Purpose, type Status,
+} from './api'
+import { CategoryInput, DeleteControl, Empty, InlineError, PriceInput, PurposeInput, Sheet, useAction } from './ui'
+import ItemMedia from './ItemMedia'
+import { formatPurchaseDate, purchaseDraft, PurchaseInput, readPurchaseDraft } from './PurchaseInput'
+
+export const sorts = [['recent', 'Recently added'], ['name', 'Name'], ['price', 'Purchase price'], ['year', 'Purchase date']] as const
+export interface Filters {
+  q: string
+  category: string
+  purpose: Purpose | ''
+  status: string
+  tag: string
+  year: string
+  ownedOnly: boolean
+  sort: typeof sorts[number][0]
+}
+
+export type EditorDefaults = Pick<Filters, 'category' | 'purpose'>
+
+export const defaultFilters: Filters = { q: '', category: '', purpose: '', status: '', tag: '', year: '', ownedOnly: false, sort: 'recent' }
+
+function tagKey(tag: string) {
+  return tag.normalize('NFKC').trim().replace(/\s+/g, ' ').toLowerCase()
+}
+
+export function isOwnedStatus(status: string) {
+  return status !== 'Sold' && status !== 'Donated' && status !== 'Discarded'
+}
+
+export function filtersAfterAdd(filters: Filters, item: Item): Filters {
+  const query = filters.q.trim().toLowerCase()
+  const searchMatches = [item.name, item.part_number ?? ''].some((value) => value.toLowerCase().includes(query))
+  return {
+    ...filters,
+    ownedOnly: filters.ownedOnly && isOwnedStatus(item.status),
+    q: searchMatches ? filters.q : '',
+    category: filters.category === item.category ? filters.category : '',
+    purpose: filters.purpose === item.purpose ? filters.purpose : '',
+    status: filters.status === item.status ? filters.status : '',
+    tag: item.tags?.some((tag) => tagKey(tag) === tagKey(filters.tag)) ? filters.tag : '',
+    year: filters.year === (item.purchase_year == null ? 'unknown' : String(item.purchase_year)) ? filters.year : '',
+  }
+}
+
+export function ItemRow({ item, onOpen, saleView = false }: {
+  item: Item
+  onOpen: (item: Item) => void
+  saleView?: boolean
+}) {
+  const price = saleView ? item.estimated_resale_price : item.purchase_price
+  return (
+    <li><button className="item-row" onClick={() => onOpen(item)}>
+      {item.cover_id
+        ? <img className="item-cover" src={'/api/items/' + item.id + '/media/' + item.cover_id} alt="" loading="lazy" />
+        : <i className="purpose-dot" data-purpose={item.purpose.toLowerCase()} />}
+      <span className="item-primary">
+        <strong>{item.name}</strong>
+        <span>{item.category} <span aria-hidden="true">·</span> {item.purpose}</span>
+      </span>
+      {item.status !== 'Keep' && <span className="status-label">{item.status}</span>}
+      <span className="item-price">
+        {saleView && <span className="sr-only">Estimated resale </span>}
+        {price === null ? '—' : yen(price)}
+      </span>
+      <ChevronRight className="row-chevron" size={16} aria-hidden="true" />
+    </button></li>
+  )
+}
+
+function Filter({ name, value, values, onChange }: {
+  name: string
+  value: string
+  values: readonly string[]
+  onChange: (value: string) => void
+}) {
+  return (
+    <div className="filter-select" data-active={Boolean(value)}>
+      <select aria-label={'Filter by ' + name.toLowerCase()} value={value} onChange={(event) => onChange(event.target.value)}>
+        <option value="">{name}</option>
+        {value && !values.includes(value) && <option>{value}</option>}
+        {values.map((option) => <option key={option}>{option}</option>)}
+      </select>
+      <ChevronDown size={14} aria-hidden="true" />
+    </div>
+  )
+}
+
+export function InventoryPage({ items, filters, setFilters, categories, tagOptions, loading, onOpen, onAdd }: {
+  items: Item[] | undefined
+  filters: Filters
+  setFilters: (value: Filters) => void
+  categories: string[]
+  tagOptions: string[]
+  loading: boolean
+  onOpen: (item: Item) => void
+  onAdd: () => void
+}) {
+  const showTagFilter = tagOptions.length > 0 || Boolean(filters.tag)
+  const filtered = Boolean(
+    filters.q || filters.category || filters.purpose || filters.status || filters.tag || filters.year || filters.ownedOnly,
+  )
+  const saleView = filters.status === 'To sell'
+  const resalePrices = saleView ? items?.flatMap((item) =>
+    item.estimated_resale_price === null ? [] : [item.estimated_resale_price],
+  ) : undefined
+  return (
+    <>
+      <div className="page-head"><h1>Inventory</h1></div>
+      <section className="inventory-controls" aria-label="Search and filters">
+        <div className="search-field">
+          <Search size={19} aria-hidden="true" />
+          <input type="search" aria-label="Search by item name or part number" placeholder="Search name or part number" value={filters.q}
+            onChange={(event) => setFilters({ ...filters, q: event.target.value })} />
+          {filters.q && <button type="button" className="icon-button" aria-label="Clear search"
+            onClick={() => setFilters({ ...filters, q: '' })}><X size={17} /></button>}
+        </div>
+        <div className={showTagFilter ? 'filter-row filter-row-with-tags' : 'filter-row'}>
+          <Filter name="Category" value={filters.category} values={categories} onChange={(category) => setFilters({ ...filters, category })} />
+          <Filter name="Purpose" value={filters.purpose} values={purposes} onChange={(purpose) => setFilters({ ...filters, purpose: purpose as Filters['purpose'] })} />
+          <Filter name="Status" value={filters.status} values={statuses} onChange={(status) => setFilters({
+            ...filters, status, ownedOnly: filters.ownedOnly && isOwnedStatus(status),
+          })} />
+          {showTagFilter && <Filter name="Tag" value={filters.tag} values={tagOptions} onChange={(tag) => setFilters({ ...filters, tag })} />}
+        </div>
+      </section>
+      {(filters.year || filters.ownedOnly) && <div className="inventory-filter-chips">
+        {filters.year && <button className="tag-chip" type="button" aria-label="Clear purchase year filter"
+          onClick={() => setFilters({ ...filters, year: '' })}>
+          {filters.year === 'unknown' ? 'Unknown purchase year' : 'Purchased in ' + filters.year}
+          <X size={14} aria-hidden="true" />
+        </button>}
+        {filters.ownedOnly && <button className="tag-chip" type="button" aria-label="Clear owned items filter"
+          onClick={() => setFilters({ ...filters, ownedOnly: false })}>
+          Items owned <X size={14} aria-hidden="true" />
+        </button>}
+      </div>}
+      {resalePrices && items && items.length > 0 && <section className="panel inventory-resale" aria-label="Resale summary">
+        <span>Estimated resale total</span>
+        <strong>{resalePrices.length ? yen(resalePrices.reduce((sum, price) => sum + price, 0)) : 'Unknown'}</strong>
+      </section>}
+      <div className="list-toolbar">
+        <span aria-live="polite">{loading ? 'Loading…' : items ? items.length + (items.length === 1 ? ' item' : ' items') : ''}</span>
+        <label><span>Sort by</span>
+          <select aria-label="Sort by" value={filters.sort} onChange={(event) => setFilters({ ...filters, sort: event.target.value as Filters['sort'] })}>
+            {sorts.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+          </select>
+        </label>
+      </div>
+      {items && (items.length ? (
+        <ul className="panel item-list" aria-label="Inventory items">{items.map((item) => <ItemRow key={item.id} item={item} onOpen={onOpen} saleView={saleView} />)}</ul>
+      ) : (
+        <div className="panel">
+          <Empty icon={filtered ? <Search size={25} /> : <Archive size={25} />} title={filtered ? 'No matching items' : 'No items yet'} add={filtered ? undefined : onAdd}>
+            {filtered ? <button className="quiet" onClick={() => setFilters(defaultFilters)}>Clear filters</button> : 'Add something you own to get started.'}
+          </Empty>
+        </div>
+      ))}
+    </>
+  )
+}
+
+export function ItemEditor({ item, defaults, categories, tagOptions, onClose, onSaved }: {
+  item?: Item
+  defaults?: EditorDefaults
+  categories: string[]
+  tagOptions: string[]
+  onClose: () => void
+  onSaved: (item: Item, added: boolean) => void
+}) {
+  const [id] = useState(() => item?.id ?? newId())
+  const [name, setName] = useState(item?.name ?? '')
+  const [category, setCategory] = useState(item?.category ?? defaults?.category ?? '')
+  const [purpose, setPurpose] = useState<Purpose | ''>(item?.purpose ?? defaults?.purpose ?? '')
+  const [price, setPrice] = useState(String(item?.purchase_price ?? ''))
+  const [purchased, setPurchased] = useState(() => purchaseDraft(item))
+  const [purchaseUrl, setPurchaseUrl] = useState(item?.purchase_url ?? '')
+  const [condition, setCondition] = useState<Condition | ''>(item?.condition ?? '')
+  const [resale, setResale] = useState(String(item?.estimated_resale_price ?? ''))
+  const [frequency, setFrequency] = useState<Frequency | ''>(item?.use_frequency ?? '')
+  const [status, setStatus] = useState<Status>(item?.status ?? 'Keep')
+  const [notes, setNotes] = useState(item?.notes ?? '')
+  const [partNumber, setPartNumber] = useState(item?.part_number ?? '')
+  const [tags, setTags] = useState(item?.tags ?? [])
+  const [tagDraft, setTagDraft] = useState('')
+  const [expanded, setExpanded] = useState(false)
+  const { busy, error, run } = useAction()
+  const selectedTags = new Set(tags.map(tagKey))
+  const suggestions = tagOptions.filter((tag) => {
+    const key = tagKey(tag)
+    return !selectedTags.has(key) && key.includes(tagKey(tagDraft))
+  }).slice(0, 5)
+
+  function withTag(value: string) {
+    const key = tagKey(value)
+    if (!key || selectedTags.has(key) || tags.length >= 20) return tags
+    return [...tags, tagOptions.find((tag) => tagKey(tag) === key) ?? value.trim()]
+  }
+
+  function addTag(value: string) {
+    setTags(withTag(value))
+    setTagDraft('')
+  }
+
+  function save(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    void run(async () => {
+      if (!name.trim() || !category || !purpose) throw new Error('Enter a name and choose a category and purpose.')
+      let dateFields: ReturnType<typeof readPurchaseDraft>
+      let link: string | null
+      let resalePrice: number | null
+      try {
+        dateFields = readPurchaseDraft(purchased)
+        link = optionalWebLink(purchaseUrl)
+        resalePrice = optionalInteger(resale, 'estimated resale value')
+      } catch (error) {
+        setExpanded(true)
+        throw error
+      }
+      const fields: ItemInput = {
+        name: name.trim(), category, purpose, purchase_price: optionalInteger(price, 'purchase price'),
+        ...dateFields, purchase_url: link,
+        condition: condition || null, estimated_resale_price: resalePrice, use_frequency: frequency || null,
+        status, notes: notes.trim() || null, part_number: partNumber.trim() || null, tags: withTag(tagDraft),
+      }
+      const saved = await request<Item>(item ? '/items/' + item.id : '/items', {
+        method: item ? 'PATCH' : 'POST', body: JSON.stringify(item ? fields : { ...fields, id }),
+      })
+      onSaved(saved, !item)
+    })
+  }
+
+  return (
+    <Sheet title={item ? 'Edit item' : 'Add item'} onClose={onClose} locked={busy}>
+      <form className="stack editor" onSubmit={save}>
+        <label className="field"><span>Item name</span>
+          <input data-initial-focus required maxLength={200} placeholder="e.g. Camera tripod" value={name}
+            onChange={(event) => setName(event.target.value)} />
+        </label>
+        <CategoryInput value={category} setValue={setCategory} categories={categories} />
+        <PurposeInput value={purpose} setValue={setPurpose} />
+        <PriceInput label="Purchase price" value={price} setValue={setPrice} />
+        <button type="button" className="disclosure" aria-expanded={expanded} aria-controls="optional-item-fields" onClick={() => setExpanded(!expanded)}>
+          Optional details <ChevronDown size={18} aria-hidden="true" />
+        </button>
+        <div id="optional-item-fields" hidden={!expanded} className="stack">
+          <label className="field"><span>Part / model number</span>
+            <input value={partNumber} maxLength={160} autoCapitalize="off" spellCheck={false}
+              onChange={(event) => setPartNumber(event.target.value)} />
+          </label>
+          <div className="field">
+            <label htmlFor="tag-draft">Tags</label>
+            {tags.length > 0 && <ul className="tag-set" aria-label="Selected tags">
+              {tags.map((tag) => <li key={tag}>
+                <button className="tag-chip" type="button" aria-label={'Remove ' + tag}
+                  onClick={() => setTags((current) => current.filter((value) => value !== tag))}>{tag}<X size={14} aria-hidden="true" /></button>
+              </li>)}
+            </ul>}
+            <div className="field-with-action">
+              <input id="tag-draft" value={tagDraft} maxLength={48} placeholder="e.g. Travel" disabled={tags.length >= 20}
+                onChange={(event) => setTagDraft(event.target.value)} onKeyDown={(event) => {
+                  if (event.key === 'Enter' && tagDraft.trim() && !event.nativeEvent.isComposing) {
+                    event.preventDefault()
+                    addTag(tagDraft)
+                  }
+                }} />
+              <button type="button" className="button button-secondary" disabled={!tagDraft.trim() || tags.length >= 20}
+                onClick={() => addTag(tagDraft)}>Add tag</button>
+            </div>
+            {suggestions.length > 0 && tags.length < 20 && <ul className="tag-set tag-suggestions" aria-label="Suggested tags">
+              {suggestions.map((tag) => <li key={tag}><button type="button" className="tag-chip" onClick={() => addTag(tag)}>{tag}</button></li>)}
+            </ul>}
+          </div>
+          <PurchaseInput value={purchased} onChange={setPurchased} />
+          <label className="field"><span>Purchase link</span>
+            <input inputMode="url" autoCapitalize="off" autoCorrect="off" spellCheck={false} maxLength={2048}
+              placeholder="https://" value={purchaseUrl} onChange={(event) => setPurchaseUrl(event.target.value)} />
+          </label>
+          <label className="field"><span>Condition</span>
+            <select aria-label="Condition" value={condition} onChange={(event) => setCondition(event.target.value as Condition | '')}>
+              <option value="">Unknown</option>{conditions.map((option) => <option key={option}>{option}</option>)}
+            </select>
+          </label>
+          <PriceInput label="Estimated resale value" value={resale} setValue={setResale} />
+          <label className="field"><span>Use frequency</span>
+            <select aria-label="Use frequency" value={frequency} onChange={(event) => setFrequency(event.target.value as Frequency | '')}>
+              <option value="">Unknown</option>{frequencies.map((option) => <option key={option}>{option}</option>)}
+            </select>
+          </label>
+          <label className="field"><span>Status</span>
+            <select aria-label="Status" value={status} onChange={(event) => setStatus(event.target.value as Status)}>{statuses.map((option) => <option key={option}>{option}</option>)}</select>
+          </label>
+          <label className="field"><span>Notes</span><textarea maxLength={5000} rows={3} value={notes} onChange={(event) => setNotes(event.target.value)} /></label>
+        </div>
+        <InlineError message={error} />
+        <button className="button button-primary save-button" disabled={busy}>{busy ? 'Saving…' : 'Save item'}</button>
+      </form>
+    </Sheet>
+  )
+}
+
+export function DetailList({ rows }: { rows: Array<[string, ReactNode]> }) {
+  return <dl className="detail-list">{rows.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value ?? '—'}</dd></div>)}</dl>
+}
+
+export function ItemDetail({ item, onEdit, onClose, onDeleted, onChanged }: {
+  item: Item
+  onChanged: () => void
+  onEdit: () => void
+  onClose: () => void
+  onDeleted: () => void
+}) {
+  const { busy, error, run } = useAction()
+  return (
+    <Sheet title={item.name} onClose={onClose} locked={busy}>
+      <div className="stack">
+        <DetailList rows={[
+          ['Category', item.category],
+          ['Purpose', <span className="purpose-label" data-purpose={item.purpose.toLowerCase()}><i className="purpose-dot" />{item.purpose}</span>],
+          ['Purchase price', item.purchase_price === null ? null : yen(item.purchase_price)],
+          ['Purchased', formatPurchaseDate(item)],
+          ...(item.cost_per_month ? [['Cost per month', (item.cost_per_month.approximate ? '≈ ' : '') + yen(item.cost_per_month.amount)] as [string, ReactNode]] : []),
+          ...(item.purchase_url ? [['Purchase link', <a className="quiet detail-link" href={item.purchase_url} target="_blank" rel="noopener noreferrer">
+            Open purchase page <ExternalLink size={15} aria-hidden="true" />
+          </a>] as [string, ReactNode]] : []),
+          ['Condition', item.condition],
+          ['Estimated resale value', item.estimated_resale_price === null ? null : yen(item.estimated_resale_price)],
+          ['Use frequency', item.use_frequency], ['Status', item.status], ['Added', formatDate(item.created_at)], ['Notes', item.notes],
+          ...(item.part_number ? [['Part / model number', item.part_number] as [string, ReactNode]] : []),
+          ...(item.tags?.length ? [['Tags', item.tags.join(', ')] as [string, ReactNode]] : []),
+        ]} />
+        <InlineError message={error} />
+        <button className="button button-primary" disabled={busy} onClick={onEdit}><Pencil size={16} /> Edit item</button>
+        <ItemMedia item={item} onChanged={onChanged} />
+        <DeleteControl entity="item" busy={busy} onDelete={() => void run(async () => {
+          await request<void>('/items/' + item.id, { method: 'DELETE' })
+          onDeleted()
+        })} />
+      </div>
+    </Sheet>
+  )
+}
