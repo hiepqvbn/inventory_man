@@ -77,6 +77,14 @@ Add an optional **Purchase link** on Inventory or **Product link** on Wishlist. 
 
 Open a saved item to choose or take a cover photo or attach a PDF or image under **Tech docs**. Uploads can be up to 20 MB per file. Photos are resized and stored with the documents in SQLite, so the SQLite backup includes them.
 
+## Tags
+
+In Inventory, tap a tag to filter and tap it again to remove it. Each result must have every selected tag. Tag counts show all owned items for that tag. The filtered summary uses owned results that match the active filters and lists any missing prices alongside the known total.
+
+Pin tags in **Settings → Tag management** to keep them near the top of Inventory. Up to six tags appear first, with pinned tags prioritized. **All tags** opens search for the full list. Use Tag management to rename, merge, or delete tags. Merging transfers item assignments to the destination tag. Deleting a tag removes its assignments and keeps the inventory items.
+
+Find or create optional tags under **Optional details** while adding or editing an item.
+
 ## CSV import and export
 
 Save the sheet as a UTF-8 CSV and open **Settings → Preview CSV import**. Use these headings.

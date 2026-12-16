@@ -5,7 +5,8 @@ from unicodedata import normalize
 from uuid import UUID
 
 from fastapi import HTTPException
-from sqlalchemy import func, or_, select
+from sqlalchemy import func, literal, or_, select
+from sqlalchemy.dialects.sqlite import insert
 from sqlalchemy.orm import Session
 
 from .database import begin_write
@@ -13,7 +14,8 @@ from .models import Category, Item, Tag, WishlistItem, item_tags, timestamp
 from .purchase import calculate_monthly_cost, validate_purchase_date
 from .schemas import (
     HISTORICAL_STATUSES, Dashboard, Decision, GroupedSpending, ItemCreate, ItemRead,
-    MonthSpending, PlannedWishlist, PurchaseTotals, Purpose, Status, WishlistCreate, YearSpending,
+    MonthSpending, PlannedWishlist, PurchaseTotals, Purpose, Status, TagInfo, TagMerge, TagUpdate,
+    WishlistCreate, YearSpending,
 )
 
 Record = TypeVar("Record", Item, WishlistItem)
@@ -71,6 +73,75 @@ def list_tags(db: Session) -> list[str]:
     return list(db.scalars(query))
 
 
+def tag_catalog(db: Session) -> list[TagInfo]:
+    rows = db.execute(
+        select(
+            Tag.name, Tag.pinned, func.count(Item.id).label("item_count"),
+            func.count(Item.id).filter(Item.status.not_in(HISTORICAL_STATUSES)).label("owned_count"),
+        )
+        .outerjoin(item_tags, item_tags.c.tag_key == Tag.key)
+        .outerjoin(Item, Item.id == item_tags.c.item_id)
+        .group_by(Tag.key, Tag.name, Tag.pinned)
+        .order_by(Tag.key)
+    ).mappings()
+    return [TagInfo.model_validate(row) for row in rows]
+
+
+def find_tag(db: Session, name: str) -> Tag:
+    tag = db.get(Tag, tag_key(name))
+    if tag is None:
+        raise HTTPException(404, "Tag not found.")
+    return tag
+
+
+def transfer_tag(db: Session, source: Tag, target: Tag) -> None:
+    db.execute(
+        insert(item_tags)
+        .from_select(
+            [item_tags.c.item_id, item_tags.c.tag_key],
+            select(item_tags.c.item_id, literal(target.key)).where(item_tags.c.tag_key == source.key),
+        )
+        .on_conflict_do_nothing(index_elements=[item_tags.c.item_id, item_tags.c.tag_key])
+    )
+    db.delete(source)
+
+
+def update_tag(db: Session, name: str, changes: TagUpdate) -> None:
+    begin_write(db)
+    tag = find_tag(db, name)
+    if changes.pinned is not None:
+        tag.pinned = changes.pinned
+    if changes.name is not None:
+        key = tag_key(changes.name)
+        if tag.key == key:
+            tag.name = changes.name
+        else:
+            if db.get(Tag, key) is not None:
+                raise HTTPException(409, "A tag with this name already exists. Use Merge to combine them.")
+            renamed = Tag(key=key, name=changes.name, pinned=tag.pinned)
+            db.add(renamed)
+            db.flush()
+            transfer_tag(db, tag, renamed)
+    db.commit()
+
+
+def merge_tags(db: Session, choices: TagMerge) -> None:
+    begin_write(db)
+    source = find_tag(db, choices.source)
+    target = find_tag(db, choices.target)
+    if source.key == target.key:
+        raise HTTPException(422, "Choose two different tags.")
+    target.pinned = target.pinned or source.pinned
+    transfer_tag(db, source, target)
+    db.commit()
+
+
+def delete_tag(db: Session, name: str) -> None:
+    begin_write(db)
+    db.delete(find_tag(db, name))
+    db.commit()
+
+
 def resolve_tags(db: Session, names: list[str]) -> list[Tag]:
     labels: dict[str, str] = {}
     for name in names:
@@ -94,7 +165,7 @@ def build_item(db: Session, fields: dict) -> Item:
 
 def list_items(
     db: Session, q: str, category: str | None, purpose: Purpose | None,
-    status: Status | None, sort: str, tag: str | None = None,
+    status: Status | None, sort: str, tags: list[str] | None = None,
     year: int | Literal["unknown"] | None = None,
 ) -> list[Item]:
     query = select(Item)
@@ -103,8 +174,15 @@ def list_items(
             Item.name.icontains(q.strip(), autoescape=True),
             Item.part_number.icontains(q.strip(), autoescape=True),
         ))
-    if tag and tag.strip():
-        query = query.where(Item.tag_entries.any(Tag.key == tag_key(tag)))
+    keys = {key for name in tags or [] if (key := tag_key(name))}
+    if keys:
+        matching = (
+            select(item_tags.c.item_id)
+            .where(item_tags.c.tag_key.in_(keys))
+            .group_by(item_tags.c.item_id)
+            .having(func.count() == len(keys))
+        )
+        query = query.where(Item.id.in_(matching))
     if year == "unknown":
         query = query.where(Item.purchase_year.is_(None))
     elif year is not None:

@@ -40,6 +40,7 @@ def open_database(path: Path):
                 "purchase_day": "INTEGER", "purchase_url": "VARCHAR",
             },
             "wishlist": {"product_url": "VARCHAR"},
+            "tags": {"pinned": "BOOLEAN NOT NULL DEFAULT 0"},
         }
         for table, columns in added_columns.items():
             existing = {column["name"] for column in inspect(connection).get_columns(table)}

@@ -25,6 +25,7 @@ class Tag(Base):
 
     key: Mapped[str] = mapped_column(primary_key=True)
     name: Mapped[str]
+    pinned: Mapped[bool] = mapped_column(server_default=text("0"))
 
 
 item_tags = Table(

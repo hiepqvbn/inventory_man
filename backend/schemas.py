@@ -4,7 +4,7 @@ from typing import Annotated, Literal
 from uuid import UUID
 
 from pydantic import (
-    AfterValidator, BaseModel, ConfigDict, Field, HttpUrl, StringConstraints,
+    AfterValidator, BaseModel, BeforeValidator, ConfigDict, Field, HttpUrl, StringConstraints,
     computed_field, field_validator, model_validator,
 )
 
@@ -67,11 +67,17 @@ Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max
 CategoryName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=80)]
 Text = Annotated[str, Field(max_length=5000)]
 PartNumber = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=160)]
-TagName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=48)]
 Price = Annotated[int, Field(strict=True, ge=0, le=999_999_999_999)]
 Year = Annotated[int, Field(strict=True, ge=1, le=9999)]
 Month = Annotated[int, Field(strict=True, ge=1, le=12)]
 Day = Annotated[int, Field(strict=True, ge=1, le=31)]
+
+
+def normalize_tag_name(value: object) -> object:
+    return " ".join(value.split()) if isinstance(value, str) else value
+
+
+TagName = Annotated[str, StringConstraints(min_length=1, max_length=48), BeforeValidator(normalize_tag_name)]
 
 
 def validate_web_link(value: str) -> str:
@@ -101,6 +107,29 @@ class CategoryInput(Input):
         return value
 
 
+class TagInfo(BaseModel):
+    name: str
+    pinned: bool
+    item_count: int
+    owned_count: int
+
+
+class TagUpdate(Input):
+    name: TagName | None = None
+    pinned: bool | None = None
+
+    @model_validator(mode="after")
+    def validate_changes(self):
+        if not self.model_fields_set or any(getattr(self, field) is None for field in self.model_fields_set):
+            raise ValueError("Enter a tag name or pin setting.")
+        return self
+
+
+class TagMerge(Input):
+    source: str
+    target: str
+
+
 class ItemFields(Input):
     purchase_price: Price | None = None
     purchase_year: Year | None = None
@@ -127,7 +156,7 @@ class ItemCreate(ItemFields):
     purpose: Purpose
     status: Status = Status.KEEP
     id: UUID | None = None
-    tags: list[TagName] = Field(default_factory=list, max_length=20)
+    tags: list[TagName] = Field(default_factory=list)
 
     @model_validator(mode="after")
     def check_purchase_date(self):
@@ -140,7 +169,7 @@ class ItemUpdate(ItemFields):
     category: CategoryName | None = None
     purpose: Purpose | None = None
     status: Status | None = None
-    tags: list[TagName] | None = Field(default=None, max_length=20)
+    tags: list[TagName] | None = None
 
     @model_validator(mode="after")
     def require_non_null(self):

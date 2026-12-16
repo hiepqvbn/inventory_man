@@ -37,6 +37,13 @@ export interface Item extends ItemInput {
   updated_at: string
 }
 
+export interface TagInfo {
+  name: string
+  pinned: boolean
+  item_count: number
+  owned_count: number
+}
+
 export interface WishlistInput {
   name: string
   category: string

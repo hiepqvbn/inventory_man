@@ -1,5 +1,5 @@
 import { useState, type ChangeEvent, type FormEvent } from 'react'
-import { ArrowLeft, Download, Pencil, Plus, Trash2, Upload } from 'lucide-react'
+import { ArrowLeft, ChevronRight, Download, Pencil, Plus, Tags, Trash2, Upload } from 'lucide-react'
 import { request, yen, type ItemInput, type Theme } from './api'
 import './settings.css'
 
@@ -97,6 +97,10 @@ export default function Settings({ categories, theme, setTheme, onChange, onBack
           ))}
         </div>
       </section>
+
+      <a className="button button-secondary settings-tag-link" href="#tags">
+        <Tags size={18} aria-hidden="true" /> Tag Management <ChevronRight size={16} aria-hidden="true" />
+      </a>
 
       <section className="settings-section" aria-labelledby="categories-heading">
         <div className="settings-section-heading">

@@ -2,10 +2,11 @@ import { useState, type FormEvent, type ReactNode } from 'react'
 import { Archive, ChevronDown, ChevronRight, ExternalLink, Pencil, Search, X } from 'lucide-react'
 import {
   conditions, formatDate, frequencies, newId, optionalInteger, optionalWebLink, purposes, request, selectableStatuses, yen,
-  type Condition, type Frequency, type Item, type ItemInput, type Purpose, type Status,
+  type Condition, type Frequency, type Item, type ItemInput, type Purpose, type Status, type TagInfo,
 } from './api'
 import { CategoryInput, DeleteControl, Empty, InlineError, PriceInput, PurposeInput, Sheet, useAction } from './ui'
 import ItemMedia from './ItemMedia'
+import InventoryTags, { cleanTagName, TagFilterChip, tagKey } from './InventoryTags'
 import { formatPurchaseDate, purchaseDraft, PurchaseInput, readPurchaseDraft } from './PurchaseInput'
 
 export const sorts = [['recent', 'Recently added'], ['name', 'Name'], ['price', 'Purchase price'], ['year', 'Purchase date']] as const
@@ -14,7 +15,7 @@ export interface Filters {
   category: string
   purpose: Purpose | ''
   status: string
-  tag: string
+  tags: string[]
   year: string
   ownedOnly: boolean
   sort: typeof sorts[number][0]
@@ -22,11 +23,7 @@ export interface Filters {
 
 export type EditorDefaults = Pick<Filters, 'category' | 'purpose'>
 
-export const defaultFilters: Filters = { q: '', category: '', purpose: '', status: '', tag: '', year: '', ownedOnly: false, sort: 'recent' }
-
-function tagKey(tag: string) {
-  return tag.normalize('NFKC').trim().replace(/\s+/g, ' ').toLowerCase()
-}
+export const defaultFilters: Filters = { q: '', category: '', purpose: '', status: '', tags: [], year: '', ownedOnly: false, sort: 'recent' }
 
 export function isOwnedStatus(status: string) {
   return status !== 'Sold' && status !== 'Donated' && status !== 'Discarded'
@@ -42,19 +39,24 @@ export function filtersAfterAdd(filters: Filters, item: Item): Filters {
     category: filters.category === item.category ? filters.category : '',
     purpose: filters.purpose === item.purpose ? filters.purpose : '',
     status: filters.status === item.status ? filters.status : '',
-    tag: item.tags?.some((tag) => tagKey(tag) === tagKey(filters.tag)) ? filters.tag : '',
+    tags: filters.tags.filter((tag) => item.tags.some((name) => tagKey(name) === tagKey(tag))),
     year: filters.year === (item.purchase_year == null ? 'unknown' : String(item.purchase_year)) ? filters.year : '',
   }
 }
 
-export function ItemRow({ item, onOpen, saleView = false }: {
+function ItemRow({ item, onOpen, saleView, selectedTags, onToggleTag }: {
   item: Item
   onOpen: (item: Item) => void
-  saleView?: boolean
+  saleView: boolean
+  selectedTags: ReadonlySet<string>
+  onToggleTag: (name: string) => void
 }) {
+  const [expandedTags, setExpandedTags] = useState(false)
   const price = saleView ? item.estimated_resale_price : item.purchase_price
+  const hiddenCount = Math.max(0, item.tags.length - 3)
+  const visibleTags = expandedTags ? item.tags : item.tags.slice(0, 3)
   return (
-    <li><button className="item-row" onClick={() => onOpen(item)}>
+    <li><button type="button" className="item-row" data-tags={visibleTags.length > 0} onClick={() => onOpen(item)}>
       {item.cover_id
         ? <img className="item-cover" src={'/api/items/' + item.id + '/media/' + item.cover_id} alt="" loading="lazy" />
         : <i className="purpose-dot" data-purpose={item.purpose.toLowerCase()} />}
@@ -68,7 +70,16 @@ export function ItemRow({ item, onOpen, saleView = false }: {
         {price === null ? '—' : yen(price)}
       </span>
       <ChevronRight className="row-chevron" size={16} aria-hidden="true" />
-    </button></li>
+    </button>
+      {visibleTags.length > 0 && <div className="item-tag-strip" data-cover={Boolean(item.cover_id)}
+        data-expanded={expandedTags} role="group" aria-label={'Tags for ' + item.name}>
+        {visibleTags.map((tag) => <TagFilterChip key={tag} name={tag} pressed={selectedTags.has(tagKey(tag))}
+          onToggle={onToggleTag} />)}
+        {hiddenCount > 0 && <button type="button" className="tag-chip tag-action-chip tag-more" aria-expanded={expandedTags}
+          aria-label={expandedTags ? 'Show fewer tags' : 'Show ' + hiddenCount + ' more tags'}
+          onClick={() => setExpandedTags(!expandedTags)}>{expandedTags ? 'Less' : '+' + hiddenCount}</button>}
+      </div>}
+    </li>
   )
 }
 
@@ -90,20 +101,47 @@ function Filter({ name, value, values, onChange }: {
   )
 }
 
+function TagMatchSummary({ items }: { items: Item[] }) {
+  let owned = 0
+  let total = 0
+  let unknown = 0
+  for (const item of items) {
+    if (!isOwnedStatus(item.status)) continue
+    owned++
+    if (item.purchase_price === null) unknown++
+    else total += item.purchase_price
+  }
+
+  return (
+    <div className="tag-match-summary" aria-label="Matching owned items" role="group">
+      <strong>{owned.toLocaleString()} owned {owned === 1 ? 'item' : 'items'}</strong>
+      <span>{owned > 0 && owned === unknown ? 'Purchase cost unknown' : yen(total) + ' paid'}
+        {unknown > 0 && unknown < owned && ' · ' + unknown.toLocaleString() + (unknown === 1 ? ' price unknown' : ' prices unknown')}
+      </span>
+    </div>
+  )
+}
+
 export function InventoryPage({ items, filters, setFilters, categories, tagOptions, loading, onOpen, onAdd }: {
   items: Item[] | undefined
   filters: Filters
   setFilters: (value: Filters) => void
   categories: string[]
-  tagOptions: string[]
+  tagOptions: TagInfo[]
   loading: boolean
   onOpen: (item: Item) => void
   onAdd: () => void
 }) {
-  const showTagFilter = tagOptions.length > 0 || Boolean(filters.tag)
+  const selectedTags = new Set(filters.tags.map(tagKey))
   const filtered = Boolean(
-    filters.q || filters.category || filters.purpose || filters.status || filters.tag || filters.year || filters.ownedOnly,
+    filters.q || filters.category || filters.purpose || filters.status || selectedTags.size || filters.year || filters.ownedOnly,
   )
+
+  function toggleTag(name: string) {
+    const key = tagKey(name)
+    const tags = selectedTags.has(key) ? filters.tags.filter((tag) => tagKey(tag) !== key) : [...filters.tags, name]
+    setFilters({ ...filters, tags })
+  }
   const saleView = filters.status === 'To sell'
   const resalePrices = saleView ? items?.flatMap((item) =>
     item.estimated_resale_price === null ? [] : [item.estimated_resale_price],
@@ -119,14 +157,15 @@ export function InventoryPage({ items, filters, setFilters, categories, tagOptio
           {filters.q && <button type="button" className="icon-button" aria-label="Clear search"
             onClick={() => setFilters({ ...filters, q: '' })}><X size={17} /></button>}
         </div>
-        <div className={showTagFilter ? 'filter-row filter-row-with-tags' : 'filter-row'}>
+        <div className="filter-row">
           <Filter name="Category" value={filters.category} values={categories} onChange={(category) => setFilters({ ...filters, category })} />
           <Filter name="Purpose" value={filters.purpose} values={purposes} onChange={(purpose) => setFilters({ ...filters, purpose: purpose as Filters['purpose'] })} />
           <Filter name="Status" value={filters.status} values={selectableStatuses} onChange={(status) => setFilters({
             ...filters, status, ownedOnly: filters.ownedOnly && isOwnedStatus(status),
           })} />
-          {showTagFilter && <Filter name="Tag" value={filters.tag} values={tagOptions} onChange={(tag) => setFilters({ ...filters, tag })} />}
         </div>
+        {(tagOptions.length > 0 || selectedTags.size > 0) && <InventoryTags tags={tagOptions} selected={filters.tags}
+          onToggle={toggleTag} onClear={() => setFilters({ ...filters, tags: [] })} />}
       </section>
       {(filters.year || filters.ownedOnly) && <div className="inventory-filter-chips">
         {filters.year && <button className="tag-chip" type="button" aria-label="Clear purchase year filter"
@@ -144,7 +183,11 @@ export function InventoryPage({ items, filters, setFilters, categories, tagOptio
         <strong>{resalePrices.length ? yen(resalePrices.reduce((sum, price) => sum + price, 0)) : 'Unknown'}</strong>
       </section>}
       <div className="list-toolbar">
-        <span aria-live="polite">{loading ? 'Loading…' : items ? items.length + (items.length === 1 ? ' item' : ' items') : ''}</span>
+        <div aria-live="polite">
+          {loading && !items ? 'Loading…' : items && (selectedTags.size > 0
+            ? <TagMatchSummary items={items} />
+            : items.length + (items.length === 1 ? ' item' : ' items'))}
+        </div>
         <label><span>Sort by</span>
           <select aria-label="Sort by" value={filters.sort} onChange={(event) => setFilters({ ...filters, sort: event.target.value as Filters['sort'] })}>
             {sorts.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
@@ -152,7 +195,10 @@ export function InventoryPage({ items, filters, setFilters, categories, tagOptio
         </label>
       </div>
       {items && (items.length ? (
-        <ul className="panel item-list" aria-label="Inventory items">{items.map((item) => <ItemRow key={item.id} item={item} onOpen={onOpen} saleView={saleView} />)}</ul>
+        <ul className="panel item-list" aria-label="Inventory items">
+          {items.map((item) => <ItemRow key={item.id} item={item} onOpen={onOpen} saleView={saleView}
+            selectedTags={selectedTags} onToggleTag={toggleTag} />)}
+        </ul>
       ) : (
         <div className="panel">
           <Empty icon={filtered ? <Search size={25} /> : <Archive size={25} />} title={filtered ? 'No matching items' : 'No items yet'} add={filtered ? undefined : onAdd}>
@@ -190,15 +236,16 @@ export function ItemEditor({ item, defaults, categories, tagOptions, onClose, on
   const [expanded, setExpanded] = useState(false)
   const { busy, error, run } = useAction()
   const selectedTags = new Set(tags.map(tagKey))
-  const suggestions = tagOptions.filter((tag) => {
+  const draftKey = tagKey(tagDraft)
+  const suggestions = draftKey ? tagOptions.filter((tag) => {
     const key = tagKey(tag)
-    return !selectedTags.has(key) && key.includes(tagKey(tagDraft))
-  }).slice(0, 5)
+    return !selectedTags.has(key) && key.includes(draftKey)
+  }).slice(0, 6) : []
 
   function withTag(value: string) {
     const key = tagKey(value)
-    if (!key || selectedTags.has(key) || tags.length >= 20) return tags
-    return [...tags, tagOptions.find((tag) => tagKey(tag) === key) ?? value.trim()]
+    if (!key || selectedTags.has(key)) return tags
+    return [...tags, tagOptions.find((tag) => tagKey(tag) === key) ?? cleanTagName(value)]
   }
 
   function addTag(value: string) {
@@ -261,17 +308,17 @@ export function ItemEditor({ item, defaults, categories, tagOptions, onClose, on
               </li>)}
             </ul>}
             <div className="field-with-action">
-              <input id="tag-draft" value={tagDraft} maxLength={48} placeholder="e.g. Travel" disabled={tags.length >= 20}
+              <input id="tag-draft" value={tagDraft} maxLength={48} placeholder="Find or create a tag" autoComplete="off"
                 onChange={(event) => setTagDraft(event.target.value)} onKeyDown={(event) => {
                   if (event.key === 'Enter' && tagDraft.trim() && !event.nativeEvent.isComposing) {
                     event.preventDefault()
                     addTag(tagDraft)
                   }
                 }} />
-              <button type="button" className="button button-secondary" disabled={!tagDraft.trim() || tags.length >= 20}
+              <button type="button" className="button button-secondary" disabled={!draftKey || selectedTags.has(draftKey)}
                 onClick={() => addTag(tagDraft)}>Add tag</button>
             </div>
-            {suggestions.length > 0 && tags.length < 20 && <ul className="tag-set tag-suggestions" aria-label="Suggested tags">
+            {suggestions.length > 0 && <ul className="tag-set tag-suggestions" aria-label="Suggested tags">
               {suggestions.map((tag) => <li key={tag}><button type="button" className="tag-chip" onClick={() => addTag(tag)}>{tag}</button></li>)}
             </ul>}
           </div>

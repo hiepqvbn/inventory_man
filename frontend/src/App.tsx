@@ -3,8 +3,9 @@ import { Archive, Bookmark, CheckCircle2, House, Package2, Plus, Settings as Set
 import DashboardPage, { type HomePanel, type SpendingView } from './Dashboard'
 import { defaultFilters, filtersAfterAdd, isOwnedStatus, InventoryPage, ItemDetail, ItemEditor, type EditorDefaults, type Filters } from './Inventory'
 import Settings from './Settings'
+import TagManagement from './TagManagement'
 import { WishlistDetail, WishlistEditor, WishlistPage } from './Wishlist'
-import { purposes, type Dashboard, type Item, type Theme, type WishlistItem } from './api'
+import { purposes, type Dashboard, type Item, type TagInfo, type Theme, type WishlistItem } from './api'
 import { InlineError, useResource } from './ui'
 
 const tabs = [
@@ -14,13 +15,13 @@ const tabs = [
 ] as const
 
 type Tab = typeof tabs[number]['route']
-type Page = Tab | 'settings'
+type Page = Tab | 'settings' | 'tags'
 type Modal = { kind: 'item-editor'; item?: Item; defaults?: EditorDefaults } | { kind: 'item-detail'; item: Item }
   | { kind: 'wishlist-editor'; item?: WishlistItem } | { kind: 'wishlist-detail'; item: WishlistItem }
 
 function currentPage(): Page {
   const hash = location.hash.slice(1)
-  if (hash === 'settings' || hash === 'inventory' || hash === 'wishlist') return hash
+  if (hash === 'settings' || hash === 'tags' || hash === 'inventory' || hash === 'wishlist') return hash
   return 'home'
 }
 
@@ -46,10 +47,11 @@ export default function App() {
   const lastTab = useRef<Tab>('home')
   const noticeTimer = useRef<number | undefined>(undefined)
   const categories = useResource<string[]>('/categories', revision)
-  const tags = useResource<string[]>('/tags', revision)
+  const tags = useResource<TagInfo[]>('/tags/catalog', revision)
   const dashboard = useResource<Dashboard>('/dashboard', revision, page === 'home')
-  const { ownedOnly, ...itemFilters } = filters
+  const { ownedOnly, tags: selectedTags, ...itemFilters } = filters
   const itemQuery = new URLSearchParams(Object.entries(itemFilters).filter(([, value]) => value))
+  for (const tag of selectedTags) itemQuery.append('tag', tag)
   const inventory = useResource<Item[]>('/items?' + itemQuery.toString(), revision, page === 'inventory')
   const matchingItems = ownedOnly ? inventory.data?.filter((item) => isOwnedStatus(item.status)) : inventory.data
   const wishlist = useResource<WishlistItem[]>('/wishlist', revision, page === 'wishlist')
@@ -87,7 +89,7 @@ export default function App() {
   }, [theme])
 
   useEffect(() => {
-    if (page !== 'settings') lastTab.current = page
+    if (page !== 'settings' && page !== 'tags') lastTab.current = page
   }, [page])
 
   function navigate(to: Page) {
@@ -96,6 +98,17 @@ export default function App() {
   }
 
   function refresh() { setRevision((value) => value + 1) }
+  function refreshTags(change?: { previous: string; next?: string }) {
+    if (change) {
+      const { previous, next } = change
+      setFilters((current) => {
+        const updated = current.tags.map((tag) => tag === previous ? next : tag)
+        return { ...current, tags: [...new Set(updated.filter((tag) => tag !== undefined))] }
+      })
+    }
+    refresh()
+  }
+
   function closeModal() { setModal(null) }
   function openItem(item: Item) { setModal({ kind: 'item-detail', item }) }
   function addItem() {
@@ -110,6 +123,7 @@ export default function App() {
   function openSpendingItems(view: SpendingView, value: string) {
     const next = { ...defaultFilters, ownedOnly: view !== 'year' }
     if (view === 'purpose') next.purpose = purposes.find((purpose) => purpose === value) ?? ''
+    else if (view === 'tag') next.tags = [value]
     else next[view] = value
     openInventory(next)
   }
@@ -126,7 +140,14 @@ export default function App() {
     notify(message)
   }
 
-  const pageError = categories.error || (page === 'home' ? dashboard.error : page === 'inventory' ? inventory.error || tags.error : page === 'wishlist' ? wishlist.error : '')
+  const pageErrors = {
+    home: dashboard.error,
+    inventory: inventory.error || tags.error,
+    wishlist: wishlist.error,
+    settings: '',
+    tags: tags.error,
+  }
+  const pageError = categories.error || pageErrors[page]
   const safeCategories = categories.data ?? []
   const tagOptions = tags.data ?? []
 
@@ -149,6 +170,7 @@ export default function App() {
         {page === 'inventory' && <InventoryPage items={matchingItems} filters={filters} setFilters={setFilters} categories={safeCategories} tagOptions={tagOptions} loading={inventory.loading} onOpen={openItem} onAdd={addItem} />}
         {page === 'wishlist' && <WishlistPage items={wishlist.data} loading={wishlist.loading} onOpen={(item) => setModal({ kind: 'wishlist-detail', item })} />}
         {page === 'settings' && <Settings categories={safeCategories} theme={theme} setTheme={setTheme} onChange={refresh} onBack={() => navigate(lastTab.current)} notify={notify} />}
+        {page === 'tags' && <TagManagement tags={tagOptions} loading={tags.loading} onChange={refreshTags} onBack={() => navigate('settings')} notify={notify} />}
       </main>
       <footer className="app-footer">
         <nav className="tab-bar" aria-label="Primary navigation">
@@ -157,11 +179,11 @@ export default function App() {
           ))}
         </nav>
       </footer>
-      {page !== 'settings' && <div className="add-dock"><button className="button button-primary quick-add" onClick={page === 'wishlist' ? () => setModal({ kind: 'wishlist-editor' }) : addItem}>
+      {page !== 'settings' && page !== 'tags' && <div className="add-dock"><button className="button button-primary quick-add" onClick={page === 'wishlist' ? () => setModal({ kind: 'wishlist-editor' }) : addItem}>
         <Plus size={21} strokeWidth={2.2} /> {page === 'wishlist' ? 'Add to wishlist' : 'Add item'}
       </button></div>}
       {notice && <p className="toast" role="status"><CheckCircle2 size={19} />{notice}</p>}
-      {modal?.kind === 'item-editor' && <ItemEditor item={modal.item} defaults={modal.defaults} categories={safeCategories} tagOptions={tagOptions} onClose={closeModal} onSaved={(item, added) => {
+      {modal?.kind === 'item-editor' && <ItemEditor item={modal.item} defaults={modal.defaults} categories={safeCategories} tagOptions={tagOptions.map((tag) => tag.name)} onClose={closeModal} onSaved={(item, added) => {
         if (added) openInventory(page === 'inventory' ? filtersAfterAdd(filters, item) : defaultFilters)
         saved(added ? 'Item added' : 'Item updated')
       }} />}

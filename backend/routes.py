@@ -4,7 +4,7 @@ from tempfile import TemporaryDirectory
 from typing import Annotated, Literal
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from fastapi.responses import FileResponse
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -16,7 +16,7 @@ from .database import get_db
 from .models import Category, Item, WishlistItem
 from .schemas import (
     CategoryInput, ConversionInput, Dashboard, ItemCreate, ItemRead, ItemUpdate,
-    Purpose, Status, WishlistCreate, WishlistRead, WishlistUpdate,
+    Purpose, Status, TagInfo, TagMerge, TagUpdate, WishlistCreate, WishlistRead, WishlistUpdate,
 )
 
 router = APIRouter(prefix="/api")
@@ -37,6 +37,29 @@ def dashboard(db: Db) -> Dashboard:
 @router.get("/tags")
 def list_tags(db: Db) -> list[str]:
     return services.list_tags(db)
+
+
+@router.get("/tags/catalog")
+def tag_catalog(db: Db) -> list[TagInfo]:
+    return services.tag_catalog(db)
+
+
+@router.patch("/tags", status_code=204)
+def update_tag(name: str, payload: TagUpdate, db: Db) -> Response:
+    services.update_tag(db, name, payload)
+    return Response(status_code=204)
+
+
+@router.post("/tags/merge", status_code=204)
+def merge_tags(payload: TagMerge, db: Db) -> Response:
+    services.merge_tags(db, payload)
+    return Response(status_code=204)
+
+
+@router.delete("/tags", status_code=204)
+def delete_tag(name: str, db: Db) -> Response:
+    services.delete_tag(db, name)
+    return Response(status_code=204)
 
 
 @router.get("/categories")
@@ -64,7 +87,7 @@ def remove_category(name: str, db: Db) -> Response:
 def list_items(
     db: Db, q: str = "", category: str | None = None, purpose: Purpose | None = None,
     status: Status | None = None, sort: Literal["recent", "name", "price", "year"] = "recent",
-    tag: str | None = None, year: int | Literal["unknown"] | None = None,
+    tag: Annotated[list[str] | None, Query()] = None, year: int | Literal["unknown"] | None = None,
 ):
     return services.list_items(db, q, category, purpose, status, sort, tag, year)
 

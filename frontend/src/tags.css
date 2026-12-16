@@ -1,0 +1,126 @@
+.tag-chip.tag-filter-chip,
+.tag-chip.tag-action-chip {
+  background: var(--surface);
+  color: var(--muted);
+}
+
+.tag-chip.tag-filter-chip[aria-pressed='true'] {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+}
+
+.tag-chip.tag-action-chip {
+  color: var(--accent-ink);
+}
+
+.tag-chip-label {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.tag-owned-count {
+  flex: none;
+  font-size: .75rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.tag-filter-strip .tag-chip {
+  min-height: 40px;
+  padding-inline: 8px;
+  font-size: .8125rem;
+}
+
+.tag-browser {
+  display: grid;
+  gap: 8px;
+}
+
+.tag-browser-selection {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: .875rem;
+}
+
+.tag-browser-selection .quiet {
+  padding-inline: 4px;
+}
+
+.tag-browser-options {
+  max-height: 54vh;
+  max-height: 54dvh;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+  padding: 4px;
+}
+
+.tag-browser-empty {
+  margin-block: 4px 8px;
+  font-size: .875rem;
+}
+
+.item-row[data-tags='true'] {
+  min-height: 0;
+  padding-block: 8px 2px;
+}
+
+.item-tag-strip {
+  display: flex;
+  gap: 4px;
+  padding: 0 11px 6px 30px;
+}
+
+.item-tag-strip[data-cover='true'] {
+  padding-inline-start: 59px;
+}
+
+.item-tag-strip[data-expanded='true'] {
+  flex-wrap: wrap;
+}
+
+.item-tag-strip .tag-chip {
+  min-height: 34px;
+  min-width: 0;
+  padding-inline: 6px;
+  font-size: .75rem;
+}
+
+.item-tag-strip .tag-filter-chip:not([aria-pressed='true']) {
+  background: var(--subtle);
+}
+
+.item-tag-strip:not([data-expanded='true']) .tag-chip-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.item-tag-strip .tag-more {
+  flex: none;
+}
+
+.tag-match-summary {
+  display: grid;
+  min-width: 0;
+  gap: 1px;
+  padding-block: 6px;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.tag-match-summary strong {
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+
+@media (min-width: 640px) {
+  .item-tag-strip {
+    padding-inline: 43px 15px;
+  }
+
+  .item-tag-strip[data-cover='true'] {
+    padding-inline-start: 67px;
+  }
+}
