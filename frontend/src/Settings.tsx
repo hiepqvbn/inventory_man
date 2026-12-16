@@ -1,5 +1,5 @@
 import { useState, type ChangeEvent, type FormEvent } from 'react'
-import { ArrowLeft, ChevronRight, Download, Pencil, Plus, Tags, Trash2, Upload } from 'lucide-react'
+import { ChevronRight, Download, Pencil, Plus, Tags, Trash2, Upload } from 'lucide-react'
 import { request, yen, type ItemInput, type Theme } from './api'
 import './settings.css'
 
@@ -8,7 +8,6 @@ type SettingsProps = {
   theme: Theme
   setTheme: (value: Theme) => void
   onChange: () => void
-  onBack: () => void
   notify: (message: string) => void
 }
 
@@ -32,7 +31,7 @@ function errorMessage(error: unknown) {
   return error instanceof Error ? error.message : 'Something went wrong. Try again.'
 }
 
-export default function Settings({ categories, theme, setTheme, onChange, onBack, notify }: SettingsProps) {
+export default function Settings({ categories, theme, setTheme, onChange, notify }: SettingsProps) {
   const [editing, setEditing] = useState<string | null>(null)
   const [categoryName, setCategoryName] = useState('')
   const [categoryError, setCategoryError] = useState('')
@@ -81,11 +80,6 @@ export default function Settings({ categories, theme, setTheme, onChange, onBack
 
   return (
     <div className="settings-page">
-      <button className="button button-secondary settings-back" type="button" onClick={onBack}>
-        <ArrowLeft size={17} aria-hidden="true" /> Back
-      </button>
-      <header className="page-head"><h1>Settings</h1></header>
-
       <section className="settings-section" aria-labelledby="appearance-heading">
         <h2 className="section-title" id="appearance-heading">Appearance</h2>
         <div className="settings-theme" role="group" aria-label="Color theme">
@@ -98,7 +92,7 @@ export default function Settings({ categories, theme, setTheme, onChange, onBack
         </div>
       </section>
 
-      <a className="button button-secondary settings-tag-link" href="#tags">
+      <a className="settings-tag-link" href="#tags">
         <Tags size={18} aria-hidden="true" /> Tag Management <ChevronRight size={16} aria-hidden="true" />
       </a>
 

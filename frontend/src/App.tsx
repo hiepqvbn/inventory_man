@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Archive, Bookmark, CheckCircle2, House, Package2, Plus, Settings as SettingsIcon } from 'lucide-react'
+import { Archive, ArrowLeft, Bookmark, CheckCircle2, House, Plus, Settings as SettingsIcon } from 'lucide-react'
 import DashboardPage, { type HomePanel, type SpendingView } from './Dashboard'
 import { defaultFilters, filtersAfterAdd, isOwnedStatus, InventoryPage, ItemDetail, ItemEditor, type EditorDefaults, type Filters } from './Inventory'
 import Settings from './Settings'
@@ -16,6 +16,14 @@ const tabs = [
 
 type Tab = typeof tabs[number]['route']
 type Page = Tab | 'settings' | 'tags'
+
+const pageTitles: Record<Page, string> = {
+  home: 'Overview',
+  inventory: 'Inventory',
+  wishlist: 'Wishlist',
+  settings: 'Settings',
+  tags: 'Tag Management',
+}
 type Modal = { kind: 'item-editor'; item?: Item; defaults?: EditorDefaults } | { kind: 'item-detail'; item: Item }
   | { kind: 'wishlist-editor'; item?: WishlistItem } | { kind: 'wishlist-detail'; item: WishlistItem }
 
@@ -44,6 +52,7 @@ export default function App() {
   const [revision, setRevision] = useState(0)
   const [notice, setNotice] = useState('')
   const [modal, setModal] = useState<Modal | null>(null)
+  const main = useRef<HTMLElement>(null)
   const lastTab = useRef<Tab>('home')
   const noticeTimer = useRef<number | undefined>(undefined)
   const categories = useResource<string[]>('/categories', revision)
@@ -60,7 +69,7 @@ export default function App() {
     function onHashChange() {
       setModal(null)
       setPage(currentPage())
-      window.scrollTo(0, 0)
+      main.current?.scrollTo(0, 0)
     }
     function refreshFromEvent() { setRevision((value) => value + 1) }
     function onVisible() { if (!document.hidden) refreshFromEvent() }
@@ -79,7 +88,7 @@ export default function App() {
     const preference = matchMedia('(prefers-color-scheme: dark)')
     function applyTheme() {
       document.documentElement.dataset.theme = theme === 'system' ? (preference.matches ? 'dark' : 'light') : theme
-      const color = getComputedStyle(document.documentElement).getPropertyValue('--canvas').trim()
+      const color = getComputedStyle(document.documentElement).getPropertyValue('--surface').trim()
       if (color) document.querySelector('meta[name="theme-color"]')?.setAttribute('content', color)
     }
     applyTheme()
@@ -150,38 +159,55 @@ export default function App() {
   const pageError = categories.error || pageErrors[page]
   const safeCategories = categories.data ?? []
   const tagOptions = tags.data ?? []
+  const inSettings = page === 'settings' || page === 'tags'
+  const addLabel = page === 'wishlist' ? 'Add to wishlist' : 'Add item'
 
   return (
     <div className="app-shell" data-page={page}>
       <header className="app-header">
         <div className="frame app-header-inner">
-          <a href="#home" className="brand" aria-label="Inventory home"><span className="brand-mark"><Package2 size={21} strokeWidth={1.85} /></span><span>Inventory</span></a>
-          <a href="#settings" className="icon-button settings-link" aria-label="Settings" aria-current={page === 'settings' ? 'page' : undefined}><SettingsIcon size={21} strokeWidth={1.85} /></a>
+          <div className="header-heading">
+            {inSettings && <button type="button" className="icon-button header-back"
+              aria-label={page === 'tags' ? 'Back to Settings' : 'Back'}
+              onClick={() => navigate(page === 'tags' ? 'settings' : lastTab.current)}>
+              <ArrowLeft size={20} strokeWidth={1.75} aria-hidden="true" />
+            </button>}
+            <h1>{pageTitles[page]}</h1>
+          </div>
+          {!inSettings && <div className="header-actions">
+            <a href="#settings" className="icon-button" aria-label="Settings">
+              <SettingsIcon size={19} strokeWidth={1.75} aria-hidden="true" />
+            </a>
+            <button type="button" className="header-add" aria-label={addLabel}
+              onClick={page === 'wishlist' ? () => setModal({ kind: 'wishlist-editor' }) : addItem}>
+              <Plus size={19} strokeWidth={2} aria-hidden="true" />
+              <span>{page === 'wishlist' ? 'Add' : 'Add item'}</span>
+            </button>
+          </div>}
         </div>
       </header>
-      <main className="frame app-main" id="main-content">
-        {pageError && <div className="connection-banner"><InlineError message={pageError} /><button className="quiet" onClick={refresh}>Retry</button></div>}
-        {page === 'home' && <DashboardPage data={dashboard.data} loading={dashboard.loading} onOpen={openItem}
-          onSales={() => openInventory({ ...defaultFilters, status: 'To sell' })}
-          onCategory={(category) => openInventory({ ...defaultFilters, category })}
-          onWishlist={() => navigate('wishlist')}
-          openPanel={homePanel} setOpenPanel={setHomePanel} spendingView={spendingView}
-          setSpendingView={setSpendingView} onSpendingRow={openSpendingItems} />}
-        {page === 'inventory' && <InventoryPage items={matchingItems} filters={filters} setFilters={setFilters} categories={safeCategories} tagOptions={tagOptions} loading={inventory.loading} onOpen={openItem} onAdd={addItem} />}
-        {page === 'wishlist' && <WishlistPage items={wishlist.data} loading={wishlist.loading} onOpen={(item) => setModal({ kind: 'wishlist-detail', item })} />}
-        {page === 'settings' && <Settings categories={safeCategories} theme={theme} setTheme={setTheme} onChange={refresh} onBack={() => navigate(lastTab.current)} notify={notify} />}
-        {page === 'tags' && <TagManagement tags={tagOptions} loading={tags.loading} onChange={refreshTags} onBack={() => navigate('settings')} notify={notify} />}
+      <main ref={main} className="app-main" id="main-content">
+        <div className="frame app-content">
+          {pageError && <div className="connection-banner"><InlineError message={pageError} /><button className="quiet" onClick={refresh}>Retry</button></div>}
+          {page === 'home' && <DashboardPage data={dashboard.data} loading={dashboard.loading} onOpen={openItem}
+            onSales={() => openInventory({ ...defaultFilters, status: 'To sell' })}
+            onCategory={(category) => openInventory({ ...defaultFilters, category })}
+            onWishlist={() => navigate('wishlist')}
+            openPanel={homePanel} setOpenPanel={setHomePanel} spendingView={spendingView}
+            setSpendingView={setSpendingView} onSpendingRow={openSpendingItems} />}
+          {page === 'inventory' && <InventoryPage items={matchingItems} filters={filters} setFilters={setFilters} categories={safeCategories} tagOptions={tagOptions} loading={inventory.loading} onOpen={openItem} onAdd={addItem} />}
+          {page === 'wishlist' && <WishlistPage items={wishlist.data} loading={wishlist.loading} onOpen={(item) => setModal({ kind: 'wishlist-detail', item })} />}
+          {page === 'settings' && <Settings categories={safeCategories} theme={theme} setTheme={setTheme} onChange={refresh} notify={notify} />}
+          {page === 'tags' && <TagManagement tags={tagOptions} loading={tags.loading} onChange={refreshTags} notify={notify} />}
+        </div>
       </main>
       <footer className="app-footer">
         <nav className="tab-bar" aria-label="Primary navigation">
           {tabs.map(({ route, label, icon: Icon }) => (
-            <a key={route} className="tab" aria-current={page === route ? 'page' : undefined} href={'#' + route}><Icon size={21} strokeWidth={1.8} aria-hidden="true" /><span>{label}</span></a>
+            <a key={route} className="tab" aria-current={page === route ? 'page' : undefined} href={'#' + route}><Icon size={20} strokeWidth={page === route ? 2.1 : 1.65} aria-hidden="true" /><span>{label}</span></a>
           ))}
         </nav>
       </footer>
-      {page !== 'settings' && page !== 'tags' && <div className="add-dock"><button className="button button-primary quick-add" onClick={page === 'wishlist' ? () => setModal({ kind: 'wishlist-editor' }) : addItem}>
-        <Plus size={21} strokeWidth={2.2} /> {page === 'wishlist' ? 'Add to wishlist' : 'Add item'}
-      </button></div>}
       {notice && <p className="toast" role="status"><CheckCircle2 size={19} />{notice}</p>}
       {modal?.kind === 'item-editor' && <ItemEditor item={modal.item} defaults={modal.defaults} categories={safeCategories} tagOptions={tagOptions.map((tag) => tag.name)} onClose={closeModal} onSaved={(item, added) => {
         if (added) openInventory(page === 'inventory' ? filtersAfterAdd(filters, item) : defaultFilters)

@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Check, Search, Tags } from 'lucide-react'
+import { Check, Search, Tags, X } from 'lucide-react'
 import type { TagInfo } from './api'
 import { Sheet } from './ui'
 import './tags.css'
@@ -43,14 +43,12 @@ export default function InventoryTags({ tags, selected, onToggle, onClear }: {
   const quickTags = tags.filter((tag) => tag.pinned || tag.owned_count > 0).sort((left, right) =>
     Number(right.pinned) - Number(left.pinned) || right.owned_count - left.owned_count || left.name.localeCompare(right.name),
   ).slice(0, 6)
-  const visibleTags = new Map<string, { name: string; count?: number }>(
-    quickTags.map((tag) => [tagKey(tag.name), { name: tag.name, count: tag.owned_count }]),
-  )
-  for (const name of selected) {
-    const key = tagKey(name)
-    const tag = byKey.get(key)
-    if (!visibleTags.has(key)) visibleTags.set(key, { name: tag?.name ?? name, count: tag?.owned_count })
-  }
+  const quickKeys = new Set(quickTags.map((tag) => tagKey(tag.name)))
+  const extraSelected = selected.filter((name) => !quickKeys.has(tagKey(name))).map((name) => {
+    const tag = byKey.get(tagKey(name))
+    return { name: tag?.name ?? name, owned_count: tag?.owned_count }
+  })
+  const visibleTags = [...extraSelected, ...quickTags]
   const searchKey = tagKey(search)
   const matches = allTagsOpen ? tags.filter((tag) => tagKey(tag.name).includes(searchKey)) : []
 
@@ -61,14 +59,18 @@ export default function InventoryTags({ tags, selected, onToggle, onClear }: {
 
   return (
     <section className="inventory-tags" aria-label="Tag filters">
-      <div className="tag-set tag-filter-strip">
-        {[...visibleTags.values()].map(({ name, count }) => <TagFilterChip key={name}
-          name={name} count={count} pressed={selectedKeys.has(tagKey(name))} onToggle={onToggle} />)}
-        <button type="button" className="tag-chip tag-action-chip" aria-haspopup="dialog" onClick={openAllTags}>
-          <Tags size={15} aria-hidden="true" /> All tags
-        </button>
-        {selected.length > 0 && <button type="button" className="tag-chip tag-action-chip"
-          aria-label="Clear tag filters" onClick={onClear}>Clear</button>}
+      <div className="tag-filter-bar">
+        <div className="tag-filter-strip">
+          {visibleTags.map(({ name, owned_count }) => <TagFilterChip key={name}
+            name={name} count={owned_count} pressed={selectedKeys.has(tagKey(name))} onToggle={onToggle} />)}
+        </div>
+        <div className="tag-filter-actions">
+          {selected.length > 0 && <button type="button" className="icon-button tag-clear"
+            aria-label="Clear tag filters" onClick={onClear}><X size={16} aria-hidden="true" /></button>}
+          <button type="button" className="tag-chip tag-action-chip" aria-haspopup="dialog" onClick={openAllTags}>
+            <Tags size={14} aria-hidden="true" /> All tags
+          </button>
+        </div>
       </div>
       {allTagsOpen && <Sheet title="All tags" onClose={() => setAllTagsOpen(false)}>
         <div className="tag-browser">

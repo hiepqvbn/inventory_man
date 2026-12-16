@@ -124,7 +124,7 @@ export function PurposeInput({ value, setValue }: { value: Purpose | ''; setValu
         {purposes.map((purpose) => (
           <label className="purpose-choice" data-purpose={purpose.toLowerCase()} key={purpose}>
             <input type="radio" name="purpose" required checked={value === purpose} onChange={() => setValue(purpose)} />
-            <span><i className="purpose-dot" />{purpose}</span>
+            <span>{purpose}</span>
           </label>
         ))}
       </div>

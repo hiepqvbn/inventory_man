@@ -1,10 +1,11 @@
 import { useState, type FormEvent, type ReactNode } from 'react'
-import { Archive, ChevronDown, ChevronRight, ExternalLink, Pencil, Search, X } from 'lucide-react'
+import { Archive, ChevronDown, ExternalLink, Pencil, Search, X } from 'lucide-react'
 import {
   conditions, formatDate, frequencies, newId, optionalInteger, optionalWebLink, purposes, request, selectableStatuses, yen,
   type Condition, type Frequency, type Item, type ItemInput, type Purpose, type Status, type TagInfo,
 } from './api'
 import { CategoryInput, DeleteControl, Empty, InlineError, PriceInput, PurposeInput, Sheet, useAction } from './ui'
+import CategoryIcon from './CategoryIcon'
 import ItemMedia from './ItemMedia'
 import InventoryTags, { cleanTagName, TagFilterChip, tagKey } from './InventoryTags'
 import { formatPurchaseDate, purchaseDraft, PurchaseInput, readPurchaseDraft } from './PurchaseInput'
@@ -58,21 +59,22 @@ function ItemRow({ item, onOpen, saleView, selectedTags, onToggleTag }: {
   return (
     <li><button type="button" className="item-row" data-tags={visibleTags.length > 0} onClick={() => onOpen(item)}>
       {item.cover_id
-        ? <img className="item-cover" src={'/api/items/' + item.id + '/media/' + item.cover_id} alt="" loading="lazy" />
-        : <i className="purpose-dot" data-purpose={item.purpose.toLowerCase()} />}
+        ? <img className="item-icon item-cover" src={'/api/items/' + item.id + '/media/' + item.cover_id} alt="" loading="lazy" />
+        : <CategoryIcon category={item.category} />}
       <span className="item-primary">
-        <strong>{item.name}</strong>
+        <strong title={item.name}>{item.name}</strong>
         <span>{item.category} <span aria-hidden="true">·</span> {item.purpose}</span>
       </span>
-      {item.status !== 'Keep' && <span className="status-label">{item.status}</span>}
-      <span className="item-price">
-        {saleView && <span className="sr-only">Estimated resale </span>}
-        {price === null ? '—' : yen(price)}
+      <span className="item-meta">
+        <span className="item-price">
+          {saleView && <span className="sr-only">Estimated resale </span>}
+          {price === null ? '—' : yen(price)}
+        </span>
+        {item.status !== 'Keep' && <span className="status-label" data-status={item.status}>{item.status}</span>}
       </span>
-      <ChevronRight className="row-chevron" size={16} aria-hidden="true" />
     </button>
-      {visibleTags.length > 0 && <div className="item-tag-strip" data-cover={Boolean(item.cover_id)}
-        data-expanded={expandedTags} role="group" aria-label={'Tags for ' + item.name}>
+      {visibleTags.length > 0 && <div className="item-tag-strip" data-expanded={expandedTags}
+        role="group" aria-label={'Tags for ' + item.name}>
         {visibleTags.map((tag) => <TagFilterChip key={tag} name={tag} pressed={selectedTags.has(tagKey(tag))}
           onToggle={onToggleTag} />)}
         {hiddenCount > 0 && <button type="button" className="tag-chip tag-action-chip tag-more" aria-expanded={expandedTags}
@@ -148,7 +150,6 @@ export function InventoryPage({ items, filters, setFilters, categories, tagOptio
   ) : undefined
   return (
     <>
-      <div className="page-head"><h1>Inventory</h1></div>
       <section className="inventory-controls" aria-label="Search and filters">
         <div className="search-field">
           <Search size={19} aria-hidden="true" />
@@ -178,7 +179,7 @@ export function InventoryPage({ items, filters, setFilters, categories, tagOptio
           Items owned <X size={14} aria-hidden="true" />
         </button>}
       </div>}
-      {resalePrices && items && items.length > 0 && <section className="panel inventory-resale" aria-label="Resale summary">
+      {resalePrices && items && items.length > 0 && <section className="inventory-resale" aria-label="Resale summary">
         <span>Estimated resale total</span>
         <strong>{resalePrices.length ? yen(resalePrices.reduce((sum, price) => sum + price, 0)) : 'Unknown'}</strong>
       </section>}
@@ -195,16 +196,14 @@ export function InventoryPage({ items, filters, setFilters, categories, tagOptio
         </label>
       </div>
       {items && (items.length ? (
-        <ul className="panel item-list" aria-label="Inventory items">
+        <ul className="item-list" aria-label="Inventory items">
           {items.map((item) => <ItemRow key={item.id} item={item} onOpen={onOpen} saleView={saleView}
             selectedTags={selectedTags} onToggleTag={toggleTag} />)}
         </ul>
       ) : (
-        <div className="panel">
           <Empty icon={filtered ? <Search size={25} /> : <Archive size={25} />} title={filtered ? 'No matching items' : 'No items yet'} add={filtered ? undefined : onAdd}>
             {filtered ? <button className="quiet" onClick={() => setFilters(defaultFilters)}>Clear filters</button> : 'Add something you own to get started.'}
           </Empty>
-        </div>
       ))}
     </>
   )

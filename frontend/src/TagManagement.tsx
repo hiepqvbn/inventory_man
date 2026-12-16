@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { ArrowLeft, Check, GitMerge, MoreHorizontal, Pencil, Pin, Search, Trash2, X } from 'lucide-react'
+import { Check, GitMerge, MoreHorizontal, Pencil, Pin, Search, Trash2, X } from 'lucide-react'
 import { request, type TagInfo } from './api'
 import { cleanTagName, tagKey } from './InventoryTags'
 import { InlineError, Sheet, useAction } from './ui'
@@ -15,7 +15,6 @@ type ManagementCallbacks = {
 type TagManagementProps = ManagementCallbacks & {
   tags: TagInfo[]
   loading: boolean
-  onBack: () => void
 }
 
 function tagPath(name: string) {
@@ -45,7 +44,7 @@ function itemCount(tag: TagInfo) {
   return tag.item_count + (tag.item_count === 1 ? ' item' : ' items')
 }
 
-export default function TagManagement({ tags, loading, onChange, onBack, notify }: TagManagementProps) {
+export default function TagManagement({ tags, loading, onChange, notify }: TagManagementProps) {
   const [search, setSearch] = useState('')
   const [managing, setManaging] = useState<TagInfo | null>(null)
   const [pinningName, setPinningName] = useState('')
@@ -64,10 +63,6 @@ export default function TagManagement({ tags, loading, onChange, onBack, notify 
 
   return (
     <div className="settings-page tag-management">
-      <button className="button button-secondary settings-back" type="button" onClick={onBack}>
-        <ArrowLeft size={17} aria-hidden="true" /> Settings
-      </button>
-      <header className="page-head"><h1>Tag Management</h1></header>
       <TagSearch label="Search tags" value={search} onChange={setSearch} />
 
       {loading && !tags.length && <p role="status" className="muted">Loading tags…</p>}
@@ -75,7 +70,7 @@ export default function TagManagement({ tags, loading, onChange, onBack, notify 
         {searchKey ? 'No matching tags.' : 'Add tags while editing an inventory item.'}
       </p>}
       {matching.length > 0 && (
-        <ul className="panel tag-management-list" aria-label="Tags">
+        <ul className="tag-management-list" aria-label="Tags">
           {matching.map((tag) => (
             <li key={tag.name}>
               <div className="tag-management-row">

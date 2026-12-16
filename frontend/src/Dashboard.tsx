@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, type CSSProperties } from 'react'
 import { ChevronDown, ChevronRight } from 'lucide-react'
 import { yen, type Dashboard, type Item } from './api'
 import { formatPurchaseDate } from './PurchaseInput'
@@ -195,21 +195,22 @@ export default function DashboardPage({
   onSpendingRow: (view: SpendingView, value: string) => void
 }) {
   const totalPaid = data && paidAmount(data.known_purchase_cost, data.owned_items, data.missing_prices)
+  const paidLength = totalPaid?.length ?? 0
   const isSpendingOpen = openPanel === 'spending'
   const isMonthlyOpen = openPanel === 'monthly'
   return (
     <>
-      <div className="page-head home-head"><h1>Overview</h1></div>
       {!data && loading && <p className="muted" role="status">Loading inventory…</p>}
       {data && <div className="home-stack">
-        <section className="panel home-totals" aria-label="Ownership overview">
+        <section className="home-totals" aria-label="Ownership overview">
           <div className="home-stat">
             <p className="summary-label">Items owned</p>
             <p className="summary-money">{data.owned_items.toLocaleString()}</p>
           </div>
           <div className="home-stat">
             <p className="summary-label">Total paid <span className="sr-only">for items you still own, using recorded purchase prices</span></p>
-            <p className="summary-money" data-long={(totalPaid?.length ?? 0) > 10}>{totalPaid}</p>
+            <p className="summary-money" data-long={paidLength > 10}
+              style={{ '--money-characters': Math.max(10, paidLength) } as CSSProperties}>{totalPaid}</p>
           </div>
         </section>
         <MonthlyPurchases periods={data.monthly_purchases} />
@@ -249,7 +250,7 @@ export default function DashboardPage({
             </li>)}
           </ul> : <p className="home-note">Add a purchase month to see recent purchases.</p>}
         </section>
-        <div className="panel home-options">
+        <div className="home-options">
           <section>
             <h2><button type="button" className="home-row home-disclosure" aria-expanded={isMonthlyOpen}
               aria-controls="home-monthly" onClick={() => setOpenPanel(isMonthlyOpen ? null : 'monthly')}>

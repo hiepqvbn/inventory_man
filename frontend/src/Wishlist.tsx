@@ -1,30 +1,31 @@
 import { useState, type FormEvent } from 'react'
-import { ArrowRight, Bookmark, ChevronDown, ChevronRight, ExternalLink, PackageCheck, Pencil } from 'lucide-react'
+import { ArrowRight, Bookmark, ChevronDown, ExternalLink, PackageCheck, Pencil } from 'lucide-react'
 import { ApiError, decisions, formatDate, optionalInteger, optionalWebLink, request, yen, type Decision, type Item, type Purpose, type WishlistInput, type WishlistItem } from './api'
 import { DetailList } from './Inventory'
+import CategoryIcon from './CategoryIcon'
 import { CategoryInput, DeleteControl, Empty, InlineError, PriceInput, PurposeInput, Sheet, useAction } from './ui'
 
 export function WishlistPage({ items, loading, onOpen }: { items: WishlistItem[] | undefined; loading: boolean; onOpen: (item: WishlistItem) => void }) {
   return (
     <>
-      <div className="page-head"><h1>Wishlist</h1></div>
       {!items && loading && <p className="muted" role="status">Loading wishlist…</p>}
       {items && (items.length ? (
-        <ul className="panel item-list" aria-label="Wishlist items">
+        <ul className="item-list" aria-label="Wishlist items">
           {items.map((item) => (
             <li key={item.id}>
-              <button className="item-row" onClick={() => onOpen(item)}>
-                <i className="purpose-dot" data-purpose={item.purpose.toLowerCase()} />
-                <span className="item-primary"><strong>{item.name}</strong><span>Review {formatDate(item.review_date)}</span></span>
-                <span className="status-label" data-decision={item.decision.toLowerCase()}>{item.decision}</span>
-                <span className="item-price">{item.estimated_price === null ? '—' : yen(item.estimated_price)}</span>
-                <ChevronRight className="row-chevron" size={16} aria-hidden="true" />
+              <button type="button" className="item-row" onClick={() => onOpen(item)}>
+                <CategoryIcon category={item.category} />
+                <span className="item-primary"><strong title={item.name}>{item.name}</strong><span>Review {formatDate(item.review_date)}</span></span>
+                <span className="item-meta">
+                  <span className="item-price">{item.estimated_price === null ? '—' : yen(item.estimated_price)}</span>
+                  <span className="status-label" data-decision={item.decision.toLowerCase()}>{item.decision}</span>
+                </span>
               </button>
             </li>
           ))}
         </ul>
       ) : (
-        <div className="panel"><Empty icon={<Bookmark size={25} />} title="Wishlist is empty">Add a purchase you’re considering.</Empty></div>
+        <Empty icon={<Bookmark size={23} />} title="Wishlist is empty">Add a purchase you’re considering.</Empty>
       ))}
     </>
   )

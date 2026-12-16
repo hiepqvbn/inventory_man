@@ -1,27 +1,21 @@
-.settings-tag-link {
-  justify-content: flex-start;
-  min-width: 0;
-}
-
-.settings-tag-link > :last-child {
-  margin-inline-start: auto;
-  color: var(--muted);
-}
-
 .tag-management {
-  gap: .8rem;
+  gap: var(--space-3);
 }
 
 .tag-management-row {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto auto;
   align-items: center;
-  gap: .25rem;
-  min-height: 58px;
-  padding: .25rem .5rem .25rem .8rem;
+  gap: var(--space-1);
+  min-height: 56px;
+  padding-block: var(--space-1);
 }
 
-.tag-management-list > li + li {
+.tag-management-list {
+  border-bottom: 1px solid var(--border);
+}
+
+.tag-management-list > li {
   border-top: 1px solid var(--border);
 }
 
@@ -33,13 +27,13 @@
 }
 
 .tag-management-label strong {
-  font-size: .95rem;
-  font-weight: 650;
+  font-size: 1rem;
+  font-weight: var(--weight-semibold);
 }
 
 .tag-management-label small {
-  margin-top: .16rem;
-  font-size: .78rem;
+  margin-top: 2px;
+  font-size: var(--text-secondary);
 }
 
 .tag-management-pin[data-pinned='true'] {
@@ -54,7 +48,7 @@
 .tag-management-actions,
 .tag-management-form {
   display: grid;
-  gap: .65rem;
+  gap: var(--space-3);
 }
 
 .tag-management-actions .button {

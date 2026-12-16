@@ -1,29 +1,26 @@
 .settings-page {
   display: grid;
-  gap: 1.25rem;
-}
-
-.settings-page .page-head {
-  margin-bottom: 0;
-}
-
-.settings-back {
-  justify-self: start;
+  gap: var(--space-4);
 }
 
 .settings-section {
   border-top: 1px solid var(--border);
   display: grid;
-  gap: 0.85rem;
+  gap: var(--space-3);
   min-width: 0;
-  padding-top: 1rem;
+  padding-top: var(--space-4);
+}
+
+.settings-section:first-child {
+  border-top: 0;
+  padding-top: 0;
 }
 
 .settings-section-heading,
 .settings-category-list li {
   align-items: center;
   display: flex;
-  gap: 0.5rem;
+  gap: var(--space-2);
   justify-content: space-between;
 }
 
@@ -31,13 +28,34 @@
 .settings-data-actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.5rem;
+  gap: var(--space-2);
+}
+
+.settings-theme .button {
+  border-radius: var(--radius-pill);
 }
 
 .settings-theme [aria-pressed="true"] {
   background: var(--accent-soft);
-  border-color: var(--accent);
+  color: var(--accent-ink);
 }
+
+.settings-tag-link {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  min-height: var(--tap-size);
+  gap: var(--space-2);
+  padding-inline: var(--space-3);
+  border-radius: var(--radius-md);
+  background: var(--canvas);
+  color: var(--text);
+  font-weight: var(--weight-medium);
+}
+
+.settings-tag-link:hover { background: var(--subtle); }
+.settings-tag-link > :first-child { color: var(--accent-ink); }
+.settings-tag-link > :last-child { margin-inline-start: auto; color: var(--muted); }
 
 .settings-category-list,
 .settings-preview-rows {
@@ -84,14 +102,14 @@
 .settings-preview {
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: 0.85rem;
+  border-radius: var(--radius-md);
   display: grid;
   gap: 0.7rem;
   padding: 1rem;
 }
 
 .settings-preview h3 {
-  font-weight: 650;
+  font-weight: var(--weight-semibold);
 }
 
 .settings-file-name,
@@ -129,7 +147,7 @@
 .settings-duplicate {
   align-items: center;
   display: flex;
-  gap: 0.5rem;
+  gap: var(--space-2);
   min-height: 44px;
   width: fit-content;
 }
