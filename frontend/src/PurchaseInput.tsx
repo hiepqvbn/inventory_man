@@ -1,53 +1,54 @@
-import { formatDate, optionalInteger, type ItemInput } from './api'
+import { useId, useState, type ChangeEvent } from 'react'
+import { CalendarDays, ChevronLeft, ChevronRight } from 'lucide-react'
+import { formatDate, type ItemInput } from './api'
+import { Sheet } from './ui'
+import './purchase-input.css'
 
 type PurchaseParts = Pick<ItemInput, 'purchase_year' | 'purchase_month' | 'purchase_day'>
-type Precision = 'unknown' | 'year' | 'month' | 'date'
 
-interface PurchaseDraft {
-  precision: Precision
-  year: string
-  month: string
-  day: string
-}
-
-const monthFormat = new Intl.DateTimeFormat(undefined, { month: 'long', timeZone: 'UTC' })
-const monthNames = Array.from({ length: 12 }, (_, month) => monthFormat.format(new Date(Date.UTC(2024, month, 1))))
 const unknown: PurchaseParts = { purchase_year: null, purchase_month: null, purchase_day: null }
+const datePattern = /^(\d{4})(?:-(\d{2})(?:-(\d{2}))?)?$/
+const monthFormat = new Intl.DateTimeFormat(undefined, { month: 'long', timeZone: 'UTC' })
+const weekdayFormat = new Intl.DateTimeFormat(undefined, { weekday: 'short', timeZone: 'UTC' })
+const monthNames = Array.from({ length: 12 }, (_, month) => monthFormat.format(new Date(Date.UTC(2024, month, 1))))
+const weekdays = Array.from({ length: 7 }, (_, day) => weekdayFormat.format(new Date(Date.UTC(2024, 0, 7 + day))))
 
-function dateInputValue(year: string, month: string, day: string) {
-  if (!year || !month || !day) return ''
-  return [year.padStart(4, '0'), month.padStart(2, '0'), day.padStart(2, '0')].join('-')
+function dateString(year: number, month: number | null = null, day: number | null = null) {
+  const parts = [String(year).padStart(4, '0')]
+  if (month !== null) parts.push(String(month).padStart(2, '0'))
+  if (day !== null) parts.push(String(day).padStart(2, '0'))
+  return parts.join('-')
 }
 
-export function purchaseDraft(item?: PurchaseParts): PurchaseDraft {
-  return {
-    precision: item?.purchase_day ? 'date' : item?.purchase_month ? 'month' : item?.purchase_year ? 'year' : 'unknown',
-    year: String(item?.purchase_year ?? ''),
-    month: String(item?.purchase_month ?? ''),
-    day: String(item?.purchase_day ?? ''),
-  }
+function localDateString(date = new Date()) {
+  return dateString(date.getFullYear(), date.getMonth() + 1, date.getDate())
 }
 
-export function readPurchaseDraft(draft: PurchaseDraft): PurchaseParts {
-  if (draft.precision === 'unknown') return unknown
-  const today = new Date()
-  const year = optionalInteger(draft.year, 'purchase year')
-  if (draft.precision === 'year' && year === null) return unknown
-  if (year === null || year < 1 || year > today.getFullYear()) {
-    throw new Error('Enter a purchase year from 1 to ' + today.getFullYear() + '.')
+function daysInMonth(year: number, month: number) {
+  const end = new Date(0)
+  end.setUTCFullYear(year, month, 0)
+  return end.getUTCDate()
+}
+
+export function purchaseDraft(item?: PurchaseParts) {
+  return item?.purchase_year ? dateString(item.purchase_year, item.purchase_month, item.purchase_day) : ''
+}
+
+export function readPurchaseDraft(value: string): PurchaseParts {
+  const draft = value.trim()
+  if (!draft) return unknown
+  const match = datePattern.exec(draft)
+  if (!match) throw new Error('Enter the purchase date as YYYY, YYYY-MM, or YYYY-MM-DD.')
+
+  const year = Number(match[1])
+  const month = match[2] === undefined ? null : Number(match[2])
+  const day = match[3] === undefined ? null : Number(match[3])
+  if (year === 0 || (month !== null && (month < 1 || month > 12))
+    || (month !== null && day !== null && (day < 1 || day > daysInMonth(year, month)))) {
+    throw new Error('Enter a valid purchase date.')
   }
-  const month = draft.precision === 'year' ? null : optionalInteger(draft.month, 'purchase month')
-  if (draft.precision !== 'year' && (month === null || month < 1 || month > 12)) {
-    throw new Error('Choose a purchase month.')
-  }
-  const day = draft.precision === 'date' ? optionalInteger(draft.day, 'purchase day') : null
-  if (draft.precision === 'date') {
-    if (month === null || day === null) throw new Error('Choose a purchase date.')
-    const date = new Date(dateInputValue(String(year), String(month), String(day)) + 'T00:00:00')
-    if (date.getDate() !== day || date.getMonth() !== month - 1) throw new Error('Choose a valid purchase date.')
-    if (date > today) throw new Error('The purchase date must be today or earlier.')
-  } else if (year === today.getFullYear() && month !== null && month > today.getMonth() + 1) {
-    throw new Error('The purchase month must be this month or earlier.')
+  if (draft > localDateString().slice(0, draft.length)) {
+    throw new Error('The purchase date must be today or earlier.')
   }
   return { purchase_year: year, purchase_month: month, purchase_day: day }
 }
@@ -56,62 +57,138 @@ export function formatPurchaseDate({ purchase_year: year, purchase_month: month,
   if (!year) return null
   if (!month) return String(year)
   if (!day) return monthNames[month - 1] + ' ' + year
-  return formatDate(dateInputValue(String(year), String(month), String(day)))
+  return formatDate(dateString(year, month, day))
+}
+
+function formatEntry(raw: string) {
+  return raw.normalize('NFKC').trim()
+    .replace(/^(\d{4})(?=\d)/, '$1-')
+    .replace(/^(\d{4}-\d{2})(?=\d)/, '$1-')
+    .replace(/^(\d{4}(?:-\d{2})?)-$/, '$1')
+}
+
+function updateEntry(event: ChangeEvent<HTMLInputElement>, onChange: (value: string) => void) {
+  const input = event.currentTarget
+  const raw = input.value
+  const next = formatEntry(raw)
+  if (next !== raw) {
+    const caret = input.selectionStart ?? raw.length
+    const prefix = raw.slice(0, caret).normalize('NFKC').trimStart()
+    let position = formatEntry(prefix).length
+    const inputType = (event.nativeEvent as InputEvent).inputType
+    if (next[position] === '-' && (prefix.endsWith('-') || inputType === 'deleteContentForward')) position++
+    input.value = next
+    input.setSelectionRange(position, position)
+  }
+  onChange(next)
+}
+
+function PurchaseCalendar({ initial, onPick, onClose }: {
+  initial: PurchaseParts
+  onPick: (value: string) => void
+  onClose: () => void
+}) {
+  const now = new Date()
+  const today = localDateString(now)
+  const currentYear = now.getFullYear()
+  const currentMonth = now.getMonth() + 1
+  const selected = initial.purchase_day === null ? '' : purchaseDraft(initial)
+  const [yearText, setYearText] = useState(String(initial.purchase_year ?? currentYear))
+  const [month, setMonth] = useState(initial.purchase_month ?? (initial.purchase_year ? 1 : currentMonth))
+  const year = Number(yearText)
+  const validYear = /^\d{1,4}$/.test(yearText) && year >= 1 && year <= currentYear
+  const lastMonth = year === currentYear ? currentMonth : 12
+  const shownMonth = Math.min(month, lastMonth)
+  const firstWeekday = validYear ? new Date(dateString(year, shownMonth, 1) + 'T00:00:00Z').getUTCDay() : 0
+  const dayCount = validYear ? daysInMonth(year, shownMonth) : 0
+
+  function moveMonth(direction: -1 | 1) {
+    const next = shownMonth + direction
+    if (next === 0 || next === 13) {
+      setYearText(String(year + direction))
+      setMonth(next === 0 ? 12 : 1)
+    } else {
+      setMonth(next)
+    }
+  }
+
+  return (
+    <Sheet title="Choose a date" onClose={onClose}>
+      <div className="purchase-calendar">
+        <div className="purchase-calendar-nav">
+          <button type="button" className="icon-button" aria-label="Previous month"
+            disabled={!validYear || (year === 1 && shownMonth === 1)} onClick={() => moveMonth(-1)}>
+            <ChevronLeft size={18} aria-hidden="true" />
+          </button>
+          <select aria-label="Calendar month" value={shownMonth} onChange={(event) => setMonth(Number(event.target.value))}>
+            {monthNames.map((name, index) => (
+              <option key={index} value={index + 1} disabled={index + 1 > lastMonth}>{name}</option>
+            ))}
+          </select>
+          <input type="text" inputMode="numeric" aria-label="Calendar year" maxLength={4}
+            value={yearText} onChange={(event) => setYearText(event.target.value.replace(/\D/g, ''))}
+            onKeyDown={(event) => { if (event.key === 'Enter') event.preventDefault() }} />
+          <button type="button" className="icon-button" aria-label="Next month"
+            disabled={!validYear || (year === currentYear && shownMonth === currentMonth)} onClick={() => moveMonth(1)}>
+            <ChevronRight size={18} aria-hidden="true" />
+          </button>
+        </div>
+        {validYear ? (
+          <div className="purchase-calendar-grid" role="group" aria-label={monthNames[shownMonth - 1] + ' ' + year}>
+            {weekdays.map((name, index) => <span key={index} aria-hidden="true" className="purchase-weekday">{name}</span>)}
+            {Array.from({ length: firstWeekday }, (_, offset) => <span key={'empty-' + offset} aria-hidden="true" />)}
+            {Array.from({ length: dayCount }, (_, index) => {
+              const day = index + 1
+              const date = dateString(year, shownMonth, day)
+              return <button type="button" className="purchase-calendar-day" key={date}
+                aria-label={formatDate(date)} aria-pressed={selected === date}
+                aria-current={date === today ? 'date' : undefined}
+                disabled={date > today} onClick={() => onPick(date)}>{day}</button>
+            })}
+          </div>
+        ) : <p className="muted">Enter a year from 1 to {currentYear}.</p>}
+      </div>
+    </Sheet>
+  )
 }
 
 export function PurchaseInput({ value, onChange }: {
-  value: PurchaseDraft
-  onChange: (value: PurchaseDraft) => void
+  value: string
+  onChange: (value: string) => void
 }) {
-  const today = new Date()
-  const currentYear = String(today.getFullYear())
-  const todayMonth = String(today.getMonth() + 1)
-  const todayDay = String(today.getDate())
+  const fieldId = useId()
+  const hintId = useId()
+  const [calendar, setCalendar] = useState<PurchaseParts | null>(null)
+
+  function openCalendar() {
+    try {
+      setCalendar(readPurchaseDraft(value))
+    } catch {
+      setCalendar(unknown)
+    }
+  }
+
   return (
-    <div className="stack">
-      <label className="field"><span>Purchased</span>
-        <select aria-label="Purchased" value={value.precision}
-          onChange={(event) => onChange({ ...value, precision: event.target.value as Precision })}>
-          <option value="unknown">Unknown</option>
-          <option value="year">Year only</option>
-          <option value="month">Month and year</option>
-          <option value="date">Exact date</option>
-        </select>
-      </label>
-      {(value.precision === 'year' || value.precision === 'month') && (
-        <div className="field"><label htmlFor="purchase-year">Purchase year</label>
-          <div className="field-with-action">
-            <input id="purchase-year" inputMode="numeric" maxLength={4} placeholder="Year" value={value.year}
-              onChange={(event) => onChange({ ...value, year: event.target.value })} />
-            <button className="button button-secondary" type="button" aria-label="Current year"
-              onClick={() => onChange({ ...value, year: currentYear })}>{currentYear}</button>
-          </div>
-        </div>
-      )}
-      {value.precision === 'month' && (
-        <label className="field"><span>Purchase month</span>
-          <select aria-label="Purchase month" value={value.month}
-            onChange={(event) => onChange({ ...value, month: event.target.value })}>
-            <option value="">Choose a month</option>
-            {monthNames.map((name, index) => <option key={name} value={String(index + 1)}>{name}</option>)}
-          </select>
-        </label>
-      )}
-      {value.precision === 'date' && (
-        <div className="field"><label htmlFor="purchase-date">Purchase date</label>
-          <div className="field-with-action">
-            <input id="purchase-date" type="date" value={dateInputValue(value.year, value.month, value.day)}
-              max={dateInputValue(currentYear, todayMonth, todayDay)}
-              onChange={(event) => {
-                const [year = '', month = '', day = ''] = event.target.value.split('-')
-                onChange({ ...value, year, month: month ? String(Number(month)) : '', day })
-              }} />
-            <button className="button button-secondary" type="button" onClick={() => onChange({
-              precision: 'date', year: currentYear, month: todayMonth, day: todayDay,
-            })}>Today</button>
-          </div>
-        </div>
-      )}
+    <div className="purchase-date-field">
+      <div className="purchase-date-label">
+        <label htmlFor={fieldId}>Purchase date</label>
+        <span aria-hidden="true">Optional</span>
+      </div>
+      <div className="purchase-date-entry">
+        <input id={fieldId} type="text" inputMode="numeric" autoComplete="off" spellCheck={false}
+          placeholder="YYYY-MM-DD" aria-describedby={hintId} value={value}
+          onChange={(event) => updateEntry(event, onChange)} />
+        <button type="button" className="icon-button purchase-date-calendar" aria-label="Open calendar"
+          aria-haspopup="dialog" onClick={openCalendar}><CalendarDays size={19} aria-hidden="true" /></button>
+        <button type="button" className="purchase-date-today" onClick={() => onChange(localDateString())}>Today</button>
+      </div>
+      <div className="purchase-date-hint">
+        <p className="muted" id={hintId}>Enter as much as you remember.</p>
+        {value && <button type="button" className="quiet purchase-date-clear" aria-label="Clear purchase date"
+          onClick={() => onChange('')}>Clear</button>}
+      </div>
+      {calendar && <PurchaseCalendar initial={calendar} onClose={() => setCalendar(null)}
+        onPick={(date) => { onChange(date); setCalendar(null) }} />}
     </div>
   )
 }

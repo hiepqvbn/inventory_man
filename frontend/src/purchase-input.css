@@ -1,0 +1,160 @@
+.purchase-date-field {
+  display: grid;
+  min-width: 0;
+  gap: var(--space-2);
+  padding: var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+}
+
+.purchase-date-label {
+  font-size: 1.125rem;
+  font-weight: var(--weight-semibold);
+}
+
+.purchase-date-label span {
+  margin-inline-start: var(--space-1);
+  color: var(--muted);
+  font-size: .875rem;
+  font-weight: 400;
+}
+
+.purchase-date-entry {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  border-radius: var(--radius-md);
+  background: var(--subtle);
+}
+
+.purchase-date-entry input {
+  min-width: 0;
+  flex: 1;
+  min-height: 48px;
+  padding-inline: var(--space-3) var(--space-1);
+  border-radius: var(--radius-md) 0 0 var(--radius-md);
+  color: var(--text);
+  font-size: 1.125rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.purchase-date-entry input::placeholder {
+  color: var(--muted);
+  opacity: 1;
+}
+
+.purchase-date-entry input:focus-visible,
+.purchase-date-entry button:focus-visible {
+  outline-offset: -2px;
+}
+
+.purchase-date-today {
+  position: relative;
+  min-width: var(--tap-size);
+  min-height: var(--tap-size);
+  padding-inline: var(--space-3);
+  border-radius: 0 var(--radius-md) var(--radius-md) 0;
+  color: var(--accent-ink);
+  font-weight: var(--weight-semibold);
+}
+
+.purchase-date-today::before {
+  content: '';
+  position: absolute;
+  inset-block: var(--space-3);
+  inset-inline-start: 0;
+  width: 1px;
+  background: var(--border);
+}
+
+.purchase-date-calendar:hover,
+.purchase-date-today:hover {
+  color: var(--accent-ink);
+  background: var(--accent-soft);
+}
+
+.purchase-date-hint {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  min-height: var(--tap-size);
+  margin-block: calc(-1 * var(--space-1));
+  font-size: .875rem;
+}
+
+.purchase-date-clear {
+  min-width: var(--tap-size);
+  flex: none;
+  font-size: var(--text-secondary);
+}
+
+.purchase-calendar {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.purchase-calendar-nav {
+  display: grid;
+  grid-template-columns: var(--tap-size) minmax(0, 1fr) 4.75rem var(--tap-size);
+  gap: var(--space-1);
+}
+
+.purchase-calendar-nav :is(select, input) {
+  min-width: 0;
+  min-height: var(--tap-size);
+  padding-inline: var(--space-2);
+  border-radius: var(--radius-sm);
+  background: var(--subtle);
+  font-size: 1rem;
+}
+
+.purchase-calendar-nav input {
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.purchase-calendar-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  text-align: center;
+}
+
+.purchase-weekday {
+  padding-block: var(--space-1);
+  color: var(--muted);
+  font-size: var(--text-caption);
+}
+
+.purchase-calendar-day {
+  min-height: var(--tap-size);
+  border-radius: var(--radius-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+.purchase-calendar-day[aria-current='date'] {
+  color: var(--accent-ink);
+  font-weight: var(--weight-semibold);
+}
+
+@media (hover: hover) {
+  .purchase-calendar-day[aria-pressed='false']:not(:disabled):hover {
+    background: var(--subtle);
+  }
+}
+
+.purchase-calendar-day[aria-pressed='true'] {
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+  font-weight: var(--weight-semibold);
+}
+
+.purchase-calendar-day:focus-visible {
+  outline-offset: -2px;
+}
+
+@media (max-width: 359px) {
+  .purchase-calendar-grid {
+    margin-inline: calc(-1 * var(--space-3));
+  }
+}

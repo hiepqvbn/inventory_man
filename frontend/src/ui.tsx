@@ -54,6 +54,7 @@ export function Sheet({ title, children, onClose, locked = false }: {
   onClose: () => void
   locked?: boolean
 }) {
+  const titleId = useId()
   const reference = useRef<HTMLDialogElement>(null)
   const titleRef = useRef<HTMLHeadingElement>(null)
   useLayoutEffect(() => {
@@ -66,12 +67,12 @@ export function Sheet({ title, children, onClose, locked = false }: {
   }, [])
 
   return (
-    <dialog ref={reference} className="sheet" aria-labelledby="sheet-title"
-      onCancel={(event) => { event.preventDefault(); if (!locked) onClose() }}
+    <dialog ref={reference} className="sheet" aria-labelledby={titleId}
+      onCancel={(event) => { event.preventDefault(); event.stopPropagation(); if (!locked) onClose() }}
       onClick={(event) => { if (!locked && event.target === event.currentTarget) onClose() }}>
       <div className="sheet-body">
         <div className="sheet-head">
-          <h2 id="sheet-title" tabIndex={-1} ref={titleRef}>{title}</h2>
+          <h2 id={titleId} tabIndex={-1} ref={titleRef}>{title}</h2>
           <button type="button" className="icon-button" aria-label="Close" disabled={locked} onClick={onClose}><X size={21} /></button>
         </div>
         {children}
