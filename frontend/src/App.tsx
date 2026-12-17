@@ -58,9 +58,11 @@ export default function App() {
   const categories = useResource<string[]>('/categories', revision)
   const tags = useResource<TagInfo[]>('/tags/catalog', revision)
   const dashboard = useResource<Dashboard>('/dashboard', revision, page === 'home')
-  const { ownedOnly, tags: selectedTags, ...itemFilters } = filters
+  const { ownedOnly, tags: selectedTags, status: selectedStatus, ...itemFilters } = filters
   const itemQuery = new URLSearchParams(Object.entries(itemFilters).filter(([, value]) => value))
   for (const tag of selectedTags) itemQuery.append('tag', tag)
+  if (selectedStatus) itemQuery.append('status', selectedStatus)
+  if (selectedStatus === 'Donated') itemQuery.append('status', 'Discarded')
   const inventory = useResource<Item[]>('/items?' + itemQuery.toString(), revision, page === 'inventory')
   const matchingItems = ownedOnly ? inventory.data?.filter((item) => isOwnedStatus(item.status)) : inventory.data
   const wishlist = useResource<WishlistItem[]>('/wishlist', revision, page === 'wishlist')

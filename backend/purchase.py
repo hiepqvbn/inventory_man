@@ -5,20 +5,20 @@ DAYS_PER_MONTH = 365.2425 / 12
 
 
 def validate_purchase_date(
-    year: int | None, month: int | None, day: int | None, today: date,
+    year: int | None, month: int | None, day: int | None, today: date, *, label: str = "purchase",
 ) -> None:
     if year is None:
         if month is not None or day is not None:
-            raise ValueError("Enter a purchase year first.")
+            raise ValueError(f"Enter a {label} year first.")
         return
     if month is None and day is not None:
-        raise ValueError("Enter a purchase month before the day.")
+        raise ValueError(f"Enter a {label} month before the day.")
     try:
         earliest = date(year, month or 1, day or 1)
     except ValueError as exc:
-        raise ValueError("Choose a valid purchase date.") from exc
+        raise ValueError(f"Choose a valid {label} date.") from exc
     if earliest > today:
-        raise ValueError("The purchase date cannot be in the future.")
+        raise ValueError(f"The {label} date cannot be in the future.")
 
 
 def calculate_monthly_cost(

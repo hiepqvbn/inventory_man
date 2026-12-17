@@ -68,6 +68,11 @@ class Item(Base):
     purchase_url: Mapped[str | None]
     condition: Mapped[str | None]
     estimated_resale_price: Mapped[int | None]
+    actual_selling_price: Mapped[int | None]
+    estimated_repair_cost: Mapped[int | None]
+    sold_year: Mapped[int | None]
+    sold_month: Mapped[int | None]
+    sold_day: Mapped[int | None]
     use_frequency: Mapped[str | None]
     status: Mapped[str] = mapped_column(default="Keep", index=True)
     notes: Mapped[str | None]

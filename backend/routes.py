@@ -86,7 +86,8 @@ def remove_category(name: str, db: Db) -> Response:
 @router.get("/items", response_model=list[ItemRead])
 def list_items(
     db: Db, q: str = "", category: str | None = None, purpose: Purpose | None = None,
-    status: Status | None = None, sort: Literal["recent", "name", "price", "year"] = "recent",
+    status: Annotated[list[Status] | None, Query()] = None,
+    sort: Literal["recent", "name", "price", "year"] = "recent",
     tag: Annotated[list[str] | None, Query()] = None, year: int | Literal["unknown"] | None = None,
 ):
     return services.list_items(db, q, category, purpose, status, sort, tag, year)

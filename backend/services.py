@@ -13,7 +13,7 @@ from .database import begin_write
 from .models import Category, Item, Tag, WishlistItem, item_tags, timestamp
 from .purchase import calculate_monthly_cost, validate_purchase_date
 from .schemas import (
-    HISTORICAL_STATUSES, Dashboard, Decision, GroupedSpending, ItemCreate, ItemRead,
+    HISTORICAL_STATUSES, Dashboard, Decision, FinancialSummary, GroupedSpending, ItemCreate, ItemRead,
     MonthSpending, PlannedWishlist, PurchaseTotals, Purpose, Status, TagInfo, TagMerge, TagUpdate,
     WishlistCreate, YearSpending,
 )
@@ -165,7 +165,7 @@ def build_item(db: Session, fields: dict) -> Item:
 
 def list_items(
     db: Session, q: str, category: str | None, purpose: Purpose | None,
-    status: Status | None, sort: str, tags: list[str] | None = None,
+    status: list[Status] | None, sort: str, tags: list[str] | None = None,
     year: int | Literal["unknown"] | None = None,
 ) -> list[Item]:
     query = select(Item)
@@ -187,9 +187,11 @@ def list_items(
         query = query.where(Item.purchase_year.is_(None))
     elif year is not None:
         query = query.where(Item.purchase_year == year)
-    for column, value in ((Item.category, category), (Item.purpose, purpose), (Item.status, status)):
+    for column, value in ((Item.category, category), (Item.purpose, purpose)):
         if value is not None:
             query = query.where(column == value)
+    if status:
+        query = query.where(Item.status.in_(status))
     order = {
         "recent": (Item.created_at.desc(),),
         "name": (func.lower(Item.name),),
@@ -221,17 +223,17 @@ def create_item(db: Session, payload: ItemCreate) -> Item:
     return item
 
 
-def validate_purchase_update(item: Item, fields: dict) -> None:
-    parts = ("purchase_year", "purchase_month", "purchase_day")
+def validate_date_update(item: Item, fields: dict, label: Literal["purchase", "sold"]) -> None:
+    year_field, month_field, day_field = parts = (f"{label}_year", f"{label}_month", f"{label}_day")
     if not fields.keys() & set(parts):
         return
-    if "purchase_year" in fields and fields["purchase_year"] is None:
-        fields.setdefault("purchase_month", None)
-    if "purchase_month" in fields and fields["purchase_month"] is None:
-        fields.setdefault("purchase_day", None)
+    if year_field in fields and fields[year_field] is None:
+        fields.setdefault(month_field, None)
+    if month_field in fields and fields[month_field] is None:
+        fields.setdefault(day_field, None)
     year, month, day = (fields.get(field, getattr(item, field)) for field in parts)
     try:
-        validate_purchase_date(year, month, day, date.today())
+        validate_purchase_date(year, month, day, date.today(), label=label)
     except ValueError as exc:
         raise HTTPException(422, str(exc)) from exc
 
@@ -244,7 +246,8 @@ def update_record(db: Session, model: type[Record], identifier: UUID, fields: di
     if isinstance(record, WishlistItem) and record.inventory_item_id and fields.get("decision", Decision.PURCHASED) != Decision.PURCHASED:
         raise HTTPException(409, "A converted item keeps its Purchased decision.")
     if isinstance(record, Item):
-        validate_purchase_update(record, fields)
+        validate_date_update(record, fields, "purchase")
+        validate_date_update(record, fields, "sold")
         if "tags" in fields:
             tags = resolve_tags(db, fields.pop("tags"))
             if record.tag_entries != tags:
@@ -302,6 +305,12 @@ def add_purchase(totals: PurchaseTotals, price: int | None) -> None:
         totals.total += price
 
 
+def known_subtotal(totals: PurchaseTotals) -> int | None:
+    if totals.items and totals.items == totals.missing_prices:
+        return None
+    return totals.total
+
+
 def purchase_months(today: date) -> dict[tuple[int, int], MonthSpending]:
     months = {}
     current_month = today.year * 12 + today.month - 1
@@ -332,12 +341,17 @@ def read_dashboard(db: Session) -> Dashboard:
     tag_totals: dict[str, GroupedSpending] = {}
     for_sale: list[Item] = []
     monthly_items: list[tuple[int, Item]] = []
+    historical_purchases = PurchaseTotals()
+    sale_proceeds = PurchaseTotals()
     missing = 0
 
     items = db.scalars(select(Item).order_by(Item.created_at.desc(), Item.id))
     for item in items:
         price = item.purchase_price
         year, month, day = item.purchase_year, item.purchase_month, item.purchase_day
+        add_purchase(historical_purchases, price)
+        if item.status == Status.SOLD:
+            add_purchase(sale_proceeds, item.actual_selling_price)
         add_purchase(years.setdefault(year, YearSpending(year=year)), price)
         category = purchase_categories.setdefault(item.category, GroupedSpending(label=item.category))
         add_purchase(category, price)
@@ -363,8 +377,15 @@ def read_dashboard(db: Session) -> Dashboard:
 
     dated_purchases.sort(key=lambda entry: entry[0], reverse=True)
     monthly_items.sort(key=lambda entry: (entry[0], entry[1].name.casefold(), entry[1].id))
+    historical_cost = known_subtotal(historical_purchases)
+    actual_proceeds = known_subtotal(sale_proceeds)
+    net_spending = historical_cost - actual_proceeds if historical_cost is not None and actual_proceeds is not None else None
     return Dashboard(
         owned_items=len(owned), known_purchase_cost=sum(purpose_totals.values()), missing_prices=missing,
+        financial_summary=FinancialSummary(
+            historical_purchase_cost=historical_cost, actual_sale_proceeds=actual_proceeds, net_spending=net_spending,
+            missing_purchase_prices=historical_purchases.missing_prices, missing_selling_prices=sale_proceeds.missing_prices,
+        ),
         spending_by_purpose=[{"label": label, "total": total} for label, total in purpose_totals.items()],
         spending_by_category=[
             {"label": label, "total": total}
@@ -380,6 +401,7 @@ def read_dashboard(db: Session) -> Dashboard:
         recently_purchased=[ItemRead.model_validate(item) for _, item in dated_purchases[:3]],
         monthly_cost_items=[ItemRead.model_validate(item) for _, item in monthly_items[:5]],
         items_for_sale=len(for_sale), sale_items=[ItemRead.model_validate(item) for item in for_sale[:3]],
-        estimated_resale_value=sum(item.estimated_resale_price or 0 for item in for_sale),
+        estimated_resale_value=sum(item.estimated_resale_price for item in for_sale if item.estimated_resale_price is not None),
+        missing_expected_sale_prices=sum(item.estimated_resale_price is None for item in for_sale),
         recently_added=[ItemRead.model_validate(item) for item in owned[:5]],
     )

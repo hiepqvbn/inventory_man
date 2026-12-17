@@ -34,21 +34,22 @@ export function purchaseDraft(item?: PurchaseParts) {
   return item?.purchase_year ? dateString(item.purchase_year, item.purchase_month, item.purchase_day) : ''
 }
 
-export function readPurchaseDraft(value: string): PurchaseParts {
+export function readPurchaseDraft(value: string, label = 'Purchase date'): PurchaseParts {
   const draft = value.trim()
   if (!draft) return unknown
+  const name = label.toLowerCase()
   const match = datePattern.exec(draft)
-  if (!match) throw new Error('Enter the purchase date as YYYY, YYYY-MM, or YYYY-MM-DD.')
+  if (!match) throw new Error('Enter the ' + name + ' as YYYY, YYYY-MM, or YYYY-MM-DD.')
 
   const year = Number(match[1])
   const month = match[2] === undefined ? null : Number(match[2])
   const day = match[3] === undefined ? null : Number(match[3])
   if (year === 0 || (month !== null && (month < 1 || month > 12))
     || (month !== null && day !== null && (day < 1 || day > daysInMonth(year, month)))) {
-    throw new Error('Enter a valid purchase date.')
+    throw new Error('Enter a valid ' + name + '.')
   }
   if (draft > localDateString().slice(0, draft.length)) {
-    throw new Error('The purchase date must be today or earlier.')
+    throw new Error('The ' + name + ' must be today or earlier.')
   }
   return { purchase_year: year, purchase_month: month, purchase_day: day }
 }
@@ -152,8 +153,9 @@ function PurchaseCalendar({ initial, onPick, onClose }: {
   )
 }
 
-export function PurchaseInput({ value, onChange }: {
+export function PurchaseInput({ value, onChange, label = 'Purchase date' }: {
   value: string
+  label?: string
   onChange: (value: string) => void
 }) {
   const fieldId = useId()
@@ -162,7 +164,7 @@ export function PurchaseInput({ value, onChange }: {
 
   function openCalendar() {
     try {
-      setCalendar(readPurchaseDraft(value))
+      setCalendar(readPurchaseDraft(value, label))
     } catch {
       setCalendar(unknown)
     }
@@ -171,20 +173,21 @@ export function PurchaseInput({ value, onChange }: {
   return (
     <div className="purchase-date-field">
       <div className="purchase-date-label">
-        <label htmlFor={fieldId}>Purchase date</label>
+        <label htmlFor={fieldId}>{label}</label>
         <span aria-hidden="true">Optional</span>
       </div>
       <div className="purchase-date-entry">
         <input id={fieldId} type="text" inputMode="numeric" autoComplete="off" spellCheck={false}
           placeholder="YYYY-MM-DD" aria-describedby={hintId} value={value}
           onChange={(event) => updateEntry(event, onChange)} />
-        <button type="button" className="icon-button purchase-date-calendar" aria-label="Open calendar"
+        <button type="button" className="icon-button purchase-date-calendar"
+          aria-label={label === 'Purchase date' ? 'Open calendar' : 'Open calendar for ' + label.toLowerCase()}
           aria-haspopup="dialog" onClick={openCalendar}><CalendarDays size={19} aria-hidden="true" /></button>
         <button type="button" className="purchase-date-today" onClick={() => onChange(localDateString())}>Today</button>
       </div>
       <div className="purchase-date-hint">
         <p className="muted" id={hintId}>Enter as much as you remember.</p>
-        {value && <button type="button" className="quiet purchase-date-clear" aria-label="Clear purchase date"
+        {value && <button type="button" className="quiet purchase-date-clear" aria-label={'Clear ' + label.toLowerCase()}
           onClick={() => onChange('')}>Clear</button>}
       </div>
       {calendar && <PurchaseCalendar initial={calendar} onClose={() => setCalendar(null)}

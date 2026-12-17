@@ -178,6 +178,43 @@ function SpendingDetails({ data, view, onViewChange, onRow }: {
   )
 }
 
+function FinancialOverview({ data }: { data: Dashboard }) {
+  const { historical_purchase_cost, actual_sale_proceeds, net_spending, missing_purchase_prices, missing_selling_prices } = data.financial_summary
+  const net = net_spending === null ? 'Unknown' : yen(net_spending)
+  const missing = [
+    missing_purchase_prices > 0 && itemCount(missing_purchase_prices) + ' missing a purchase price',
+    missing_selling_prices > 0 && itemCount(missing_selling_prices) + ' missing a selling price',
+  ].filter(Boolean)
+
+  return (
+    <section className="home-totals" aria-label="Ownership overview">
+      <div className="home-stat">
+        <p className="summary-label">Net spending</p>
+        <p className="summary-money" id="net-spending-value" data-long={net.length > 10}
+          aria-describedby={missing.length ? 'financial-summary-note' : undefined}
+          style={{ '--money-characters': Math.max(10, net.length) } as CSSProperties}>{net}</p>
+      </div>
+      <div className="home-stat">
+        <p className="summary-label">Items owned</p>
+        <p className="summary-money">{data.owned_items.toLocaleString()}</p>
+      </div>
+      <dl className="home-financial-breakdown">
+        <div>
+          <dt className="summary-label">Historical purchase cost</dt>
+          <dd>{historical_purchase_cost === null ? 'Unknown' : yen(historical_purchase_cost)}</dd>
+        </div>
+        <div>
+          <dt className="summary-label">Actual sale proceeds</dt>
+          <dd>{actual_sale_proceeds === null ? 'Unknown' : yen(actual_sale_proceeds)}</dd>
+        </div>
+      </dl>
+      {missing.length > 0 && <p className="home-note home-financial-note" id="financial-summary-note">
+        Incomplete totals · {missing.join(' · ')}
+      </p>}
+    </section>
+  )
+}
+
 export default function DashboardPage({
   data, loading, onOpen, onSales, onCategory, onWishlist, openPanel, setOpenPanel,
   spendingView, setSpendingView, onSpendingRow,
@@ -194,25 +231,13 @@ export default function DashboardPage({
   setSpendingView: (view: SpendingView) => void
   onSpendingRow: (view: SpendingView, value: string) => void
 }) {
-  const totalPaid = data && paidAmount(data.known_purchase_cost, data.owned_items, data.missing_prices)
-  const paidLength = totalPaid?.length ?? 0
   const isSpendingOpen = openPanel === 'spending'
   const isMonthlyOpen = openPanel === 'monthly'
   return (
     <>
       {!data && loading && <p className="muted" role="status">Loading inventory…</p>}
       {data && <div className="home-stack">
-        <section className="home-totals" aria-label="Ownership overview">
-          <div className="home-stat">
-            <p className="summary-label">Items owned</p>
-            <p className="summary-money">{data.owned_items.toLocaleString()}</p>
-          </div>
-          <div className="home-stat">
-            <p className="summary-label">Total paid <span className="sr-only">for items you still own, using recorded purchase prices</span></p>
-            <p className="summary-money" data-long={paidLength > 10}
-              style={{ '--money-characters': Math.max(10, paidLength) } as CSSProperties}>{totalPaid}</p>
-          </div>
-        </section>
+        <FinancialOverview data={data} />
         <MonthlyPurchases periods={data.monthly_purchases} />
         <CategorySpending categories={data.purchase_history_by_category} onCategory={onCategory} />
         <section className="home-section" aria-labelledby="reconsider-heading">
@@ -220,7 +245,16 @@ export default function DashboardPage({
           <div className="home-action-list">
             <button type="button" className="home-row" onClick={onSales}>
               <strong>To sell</strong>
-              <span className="muted">{itemCount(data.items_for_sale)}</span>
+              <span className="home-row-value">
+                <span className="muted">{itemCount(data.items_for_sale)}</span>
+                {data.items_for_sale > 0 && <small className="muted">
+                  {data.items_for_sale === data.missing_expected_sale_prices
+                    ? 'Expected proceeds unknown'
+                    : yen(data.estimated_resale_value) + ' expected'}
+                </small>}
+                {data.missing_expected_sale_prices > 0 && data.missing_expected_sale_prices < data.items_for_sale
+                  && <small className="muted">{itemCount(data.missing_expected_sale_prices)} without an estimate</small>}
+              </span>
               <ChevronRight size={16} aria-hidden="true" />
             </button>
             <button type="button" className="home-row" onClick={onWishlist}>

@@ -1,7 +1,7 @@
 import { useState, type FormEvent, type ReactNode } from 'react'
 import { Archive, ChevronDown, ExternalLink, Pencil, Search, X } from 'lucide-react'
 import {
-  conditions, formatDate, frequencies, newId, optionalInteger, optionalWebLink, purposes, request, selectableStatuses, yen,
+  conditions, formatDate, frequencies, newId, optionalInteger, optionalWebLink, purposes, request, statusLabel, statusOptions, yen,
   type Condition, type Frequency, type Item, type ItemInput, type Purpose, type Status, type TagInfo,
 } from './api'
 import { CategoryInput, DeleteControl, Empty, InlineError, PriceInput, PurposeInput, Sheet, useAction } from './ui'
@@ -39,7 +39,7 @@ export function filtersAfterAdd(filters: Filters, item: Item): Filters {
     q: searchMatches ? filters.q : '',
     category: filters.category === item.category ? filters.category : '',
     purpose: filters.purpose === item.purpose ? filters.purpose : '',
-    status: filters.status === item.status ? filters.status : '',
+    status: filters.status === (item.status === 'Discarded' ? 'Donated' : item.status) ? filters.status : '',
     tags: filters.tags.filter((tag) => item.tags.some((name) => tagKey(name) === tagKey(tag))),
     year: filters.year === (item.purchase_year == null ? 'unknown' : String(item.purchase_year)) ? filters.year : '',
   }
@@ -67,10 +67,10 @@ function ItemRow({ item, onOpen, saleView, selectedTags, onToggleTag }: {
       </span>
       <span className="item-meta">
         <span className="item-price">
-          {saleView && <span className="sr-only">Estimated resale </span>}
+          {saleView && <span className="sr-only">Expected selling price </span>}
           {price === null ? '—' : yen(price)}
         </span>
-        {item.status !== 'Keep' && <span className="status-label" data-status={item.status}>{item.status}</span>}
+        {item.status !== 'Keep' && <span className="status-label" data-status={item.status}>{statusLabel(item.status)}</span>}
       </span>
     </button>
       {visibleTags.length > 0 && <div className="item-tag-strip" data-expanded={expandedTags}
@@ -88,15 +88,16 @@ function ItemRow({ item, onOpen, saleView, selectedTags, onToggleTag }: {
 function Filter({ name, value, values, onChange }: {
   name: string
   value: string
-  values: readonly string[]
+  values: readonly (string | { value: string; label: string })[]
   onChange: (value: string) => void
 }) {
+  const options = values.map((option) => typeof option === 'string' ? { value: option, label: option } : option)
   return (
     <div className="filter-select" data-active={Boolean(value)}>
       <select aria-label={'Filter by ' + name.toLowerCase()} value={value} onChange={(event) => onChange(event.target.value)}>
         <option value="">{name}</option>
-        {value && !values.includes(value) && <option>{value}</option>}
-        {values.map((option) => <option key={option}>{option}</option>)}
+        {value && !options.some((option) => option.value === value) && <option>{value}</option>}
+        {options.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
       </select>
       <ChevronDown size={14} aria-hidden="true" />
     </div>
@@ -161,7 +162,7 @@ export function InventoryPage({ items, filters, setFilters, categories, tagOptio
         <div className="filter-row">
           <Filter name="Category" value={filters.category} values={categories} onChange={(category) => setFilters({ ...filters, category })} />
           <Filter name="Purpose" value={filters.purpose} values={purposes} onChange={(purpose) => setFilters({ ...filters, purpose: purpose as Filters['purpose'] })} />
-          <Filter name="Status" value={filters.status} values={selectableStatuses} onChange={(status) => setFilters({
+          <Filter name="Status" value={filters.status} values={statusOptions} onChange={(status) => setFilters({
             ...filters, status, ownedOnly: filters.ownedOnly && isOwnedStatus(status),
           })} />
         </div>
@@ -180,7 +181,7 @@ export function InventoryPage({ items, filters, setFilters, categories, tagOptio
         </button>}
       </div>}
       {resalePrices && items && items.length > 0 && <section className="inventory-resale" aria-label="Resale summary">
-        <span>Estimated resale total</span>
+        <span>Expected sale total</span>
         <strong>{resalePrices.length ? yen(resalePrices.reduce((sum, price) => sum + price, 0)) : 'Unknown'}</strong>
       </section>}
       <div className="list-toolbar">
@@ -209,6 +210,48 @@ export function InventoryPage({ items, filters, setFilters, categories, tagOptio
   )
 }
 
+function resaleFieldLabel(status: Status) {
+  if (status === 'To sell') return 'Expected selling price'
+  return status === 'Keep' || status === 'Underused' ? 'Estimated resale value' : null
+}
+
+function soldDateParts(item?: Item) {
+  return {
+    purchase_year: item?.sold_year ?? null,
+    purchase_month: item?.sold_month ?? null,
+    purchase_day: item?.sold_day ?? null,
+  }
+}
+
+function priceText(amount: number | null) {
+  return amount === null ? 'Unknown' : yen(amount)
+}
+
+function statusPrice(value: string, label: string) {
+  const amount = optionalInteger(value, label)
+  if (amount !== null && amount > 999_999_999_999) throw new Error('The ' + label + ' is too large.')
+  return amount
+}
+
+function previewNetCost(purchase: string, proceeds: string) {
+  try {
+    const cost = statusPrice(purchase, 'purchase price')
+    const sale = statusPrice(proceeds, 'actual selling price')
+    return cost === null || sale === null ? null : cost - sale
+  } catch {
+    return null
+  }
+}
+
+function readStatusField<T>(read: () => T, visible: boolean, previous: T): T {
+  try {
+    return read()
+  } catch (error) {
+    if (visible) throw error
+    return previous
+  }
+}
+
 export function ItemEditor({ item, defaults, categories, tagOptions, onClose, onSaved }: {
   item?: Item
   defaults?: EditorDefaults
@@ -226,6 +269,9 @@ export function ItemEditor({ item, defaults, categories, tagOptions, onClose, on
   const [purchaseUrl, setPurchaseUrl] = useState(item?.purchase_url ?? '')
   const [condition, setCondition] = useState<Condition | ''>(item?.condition ?? '')
   const [resale, setResale] = useState(String(item?.estimated_resale_price ?? ''))
+  const [actualSale, setActualSale] = useState(String(item?.actual_selling_price ?? ''))
+  const [soldDate, setSoldDate] = useState(() => purchaseDraft(soldDateParts(item)))
+  const [repairCost, setRepairCost] = useState(String(item?.estimated_repair_cost ?? ''))
   const [frequency, setFrequency] = useState<Frequency | ''>(item?.use_frequency ?? '')
   const [status, setStatus] = useState<Status>(item?.status ?? 'Keep')
   const [notes, setNotes] = useState(item?.notes ?? '')
@@ -234,6 +280,9 @@ export function ItemEditor({ item, defaults, categories, tagOptions, onClose, on
   const [tagDraft, setTagDraft] = useState('')
   const [expanded, setExpanded] = useState(false)
   const { busy, error, run } = useAction()
+  const resaleLabel = resaleFieldLabel(status)
+  const sold = status === 'Sold'
+  const needsRepair = status === 'Needs repair'
   const selectedTags = new Set(tags.map(tagKey))
   const draftKey = tagKey(tagDraft)
   const suggestions = draftKey ? tagOptions.filter((tag) => {
@@ -259,10 +308,23 @@ export function ItemEditor({ item, defaults, categories, tagOptions, onClose, on
       let dateFields: ReturnType<typeof readPurchaseDraft>
       let link: string | null
       let resalePrice: number | null
+      let sellingPrice: number | null
+      let repairEstimate: number | null
+      let saleDate: ReturnType<typeof readPurchaseDraft>
       try {
         dateFields = readPurchaseDraft(purchased)
         link = optionalWebLink(purchaseUrl)
-        resalePrice = optionalInteger(resale, 'estimated resale value')
+        resalePrice = readStatusField(
+          () => statusPrice(resale, (resaleLabel ?? 'Estimated resale value').toLowerCase()),
+          resaleLabel !== null, item?.estimated_resale_price ?? null,
+        )
+        sellingPrice = readStatusField(
+          () => statusPrice(actualSale, 'actual selling price'), sold, item?.actual_selling_price ?? null,
+        )
+        saleDate = readStatusField(() => readPurchaseDraft(soldDate, 'Sold date'), sold, soldDateParts(item))
+        repairEstimate = readStatusField(
+          () => statusPrice(repairCost, 'estimated repair cost'), needsRepair, item?.estimated_repair_cost ?? null,
+        )
       } catch (error) {
         setExpanded(true)
         throw error
@@ -271,6 +333,8 @@ export function ItemEditor({ item, defaults, categories, tagOptions, onClose, on
         name: name.trim(), category, purpose, purchase_price: optionalInteger(price, 'purchase price'),
         ...dateFields, purchase_url: link,
         condition: condition || null, estimated_resale_price: resalePrice, use_frequency: frequency || null,
+        actual_selling_price: sellingPrice, estimated_repair_cost: repairEstimate,
+        sold_year: saleDate.purchase_year, sold_month: saleDate.purchase_month, sold_day: saleDate.purchase_day,
         status, notes: notes.trim() || null, part_number: partNumber.trim() || null, tags: withTag(tagDraft),
       }
       const saved = await request<Item>(item ? '/items/' + item.id : '/items', {
@@ -294,6 +358,23 @@ export function ItemEditor({ item, defaults, categories, tagOptions, onClose, on
           Optional details <ChevronDown size={18} aria-hidden="true" />
         </button>
         <div id="optional-item-fields" hidden={!expanded} className="stack">
+          <label className="field"><span>Status</span>
+            <select aria-label="Status" value={status === 'Discarded' ? 'Donated' : status} onChange={(event) => {
+              const next = event.target.value as Status
+              setStatus(next === 'Donated' && item?.status === 'Discarded' ? 'Discarded' : next)
+            }}>
+              {statusOptions.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
+            </select>
+          </label>
+          {resaleLabel && <PriceInput label={resaleLabel} value={resale} setValue={setResale} />}
+          {sold && <>
+            <PriceInput label="Actual selling price" value={actualSale} setValue={setActualSale} />
+            <p className="item-net-preview" aria-live="polite">
+              <span>Net item cost</span><strong>{priceText(previewNetCost(price, actualSale))}</strong>
+            </p>
+            <PurchaseInput label="Sold date" value={soldDate} onChange={setSoldDate} />
+          </>}
+          {needsRepair && <PriceInput label="Estimated repair cost" value={repairCost} setValue={setRepairCost} />}
           <label className="field"><span>Part / model number</span>
             <input value={partNumber} maxLength={160} autoCapitalize="off" spellCheck={false}
               onChange={(event) => setPartNumber(event.target.value)} />
@@ -326,24 +407,22 @@ export function ItemEditor({ item, defaults, categories, tagOptions, onClose, on
             <input inputMode="url" autoCapitalize="off" autoCorrect="off" spellCheck={false} maxLength={2048}
               placeholder="https://" value={purchaseUrl} onChange={(event) => setPurchaseUrl(event.target.value)} />
           </label>
-          <label className="field"><span>Condition</span>
-            <select aria-label="Condition" value={condition} onChange={(event) => setCondition(event.target.value as Condition | '')}>
-              <option value="">Unknown</option>{conditions.map((option) => <option key={option}>{option}</option>)}
-            </select>
+          {isOwnedStatus(status) && <>
+            <label className="field"><span>Condition</span>
+              <select aria-label="Condition" value={condition} onChange={(event) => setCondition(event.target.value as Condition | '')}>
+                <option value="">Unknown</option>{conditions.map((option) => <option key={option}>{option}</option>)}
+              </select>
+            </label>
+            <label className="field"><span>Use frequency</span>
+              <select aria-label="Use frequency" value={frequency} onChange={(event) => setFrequency(event.target.value as Frequency | '')}>
+                <option value="">Unknown</option>{frequencies.map((option) => <option key={option}>{option}</option>)}
+              </select>
+            </label>
+          </>}
+          <label className="field"><span>Notes</span>
+            <textarea maxLength={5000} rows={3} value={notes} placeholder={needsRepair ? 'Describe the repair needed' : undefined}
+              onChange={(event) => setNotes(event.target.value)} />
           </label>
-          <PriceInput label="Estimated resale value" value={resale} setValue={setResale} />
-          <label className="field"><span>Use frequency</span>
-            <select aria-label="Use frequency" value={frequency} onChange={(event) => setFrequency(event.target.value as Frequency | '')}>
-              <option value="">Unknown</option>{frequencies.map((option) => <option key={option}>{option}</option>)}
-            </select>
-          </label>
-          <label className="field"><span>Status</span>
-            <select aria-label="Status" value={status} onChange={(event) => setStatus(event.target.value as Status)}>
-              {status === 'Discarded' && <option disabled hidden>Discarded</option>}
-              {selectableStatuses.map((option) => <option key={option}>{option}</option>)}
-            </select>
-          </label>
-          <label className="field"><span>Notes</span><textarea maxLength={5000} rows={3} value={notes} onChange={(event) => setNotes(event.target.value)} /></label>
         </div>
         <InlineError message={error} />
         <button className="button button-primary save-button" disabled={busy}>{busy ? 'Saving…' : 'Save item'}</button>
@@ -364,21 +443,31 @@ export function ItemDetail({ item, onEdit, onClose, onDeleted, onChanged }: {
   onDeleted: () => void
 }) {
   const { busy, error, run } = useAction()
+  const resaleLabel = resaleFieldLabel(item.status)
+  const financialRows: Array<[string, ReactNode]> = [['Purchase price', priceText(item.purchase_price)]]
+  if (item.status === 'Sold') {
+    financialRows.push(['Actual selling price', priceText(item.actual_selling_price)], ['Net item cost', priceText(item.net_item_cost)])
+    const soldDate = formatPurchaseDate(soldDateParts(item))
+    if (soldDate) financialRows.push(['Sold date', soldDate])
+  } else if (item.status === 'Needs repair') {
+    if (item.estimated_repair_cost !== null) financialRows.push(['Estimated repair cost', yen(item.estimated_repair_cost)])
+  } else if (resaleLabel && item.estimated_resale_price !== null) {
+    financialRows.push([resaleLabel, yen(item.estimated_resale_price)])
+  }
   return (
     <Sheet title={item.name} onClose={onClose} locked={busy}>
       <div className="stack">
         <DetailList rows={[
           ['Category', item.category],
           ['Purpose', <span className="purpose-label" data-purpose={item.purpose.toLowerCase()}><i className="purpose-dot" />{item.purpose}</span>],
-          ['Purchase price', item.purchase_price === null ? null : yen(item.purchase_price)],
+          ...financialRows,
           ['Purchased', formatPurchaseDate(item)],
           ...(item.cost_per_month ? [['Cost per month', (item.cost_per_month.approximate ? '≈ ' : '') + yen(item.cost_per_month.amount)] as [string, ReactNode]] : []),
           ...(item.purchase_url ? [['Purchase link', <a className="quiet detail-link" href={item.purchase_url} target="_blank" rel="noopener noreferrer">
             Open purchase page <ExternalLink size={15} aria-hidden="true" />
           </a>] as [string, ReactNode]] : []),
-          ['Condition', item.condition],
-          ['Estimated resale value', item.estimated_resale_price === null ? null : yen(item.estimated_resale_price)],
-          ['Use frequency', item.use_frequency], ['Status', item.status], ['Added', formatDate(item.created_at)], ['Notes', item.notes],
+          ...(isOwnedStatus(item.status) ? [['Condition', item.condition], ['Use frequency', item.use_frequency]] as Array<[string, ReactNode]> : []),
+          ['Status', statusLabel(item.status)], ['Added', formatDate(item.created_at)], ['Notes', item.notes],
           ...(item.part_number ? [['Part / model number', item.part_number] as [string, ReactNode]] : []),
           ...(item.tags?.length ? [['Tags', item.tags.join(', ')] as [string, ReactNode]] : []),
         ]} />

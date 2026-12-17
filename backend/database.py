@@ -38,6 +38,8 @@ def open_database(path: Path):
             "items": {
                 "part_number": "VARCHAR", "purchase_month": "INTEGER",
                 "purchase_day": "INTEGER", "purchase_url": "VARCHAR",
+                "actual_selling_price": "INTEGER", "estimated_repair_cost": "INTEGER",
+                "sold_year": "INTEGER", "sold_month": "INTEGER", "sold_day": "INTEGER",
             },
             "wishlist": {"product_url": "VARCHAR"},
             "tags": {"pinned": "BOOLEAN NOT NULL DEFAULT 0"},

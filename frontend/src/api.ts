@@ -1,15 +1,27 @@
 export const purposes = ['Life', 'Work', 'Growth', 'Fun'] as const
 export const conditions = ['Like new', 'Good', 'Fair', 'Needs repair', 'Broken'] as const
 export const frequencies = ['Daily', 'Weekly', 'Monthly', 'Rarely', 'Never'] as const
-export const selectableStatuses = ['Keep', 'Underused', 'Needs repair', 'To sell', 'Sold', 'Donated'] as const
+export const statusOptions = [
+  { value: 'Keep', label: 'Keep' },
+  { value: 'Underused', label: 'Underused' },
+  { value: 'To sell', label: 'To sell' },
+  { value: 'Sold', label: 'Sold' },
+  { value: 'Needs repair', label: 'Needs repair' },
+  { value: 'Donated', label: 'Donated / discarded' },
+] as const
 export const decisions = ['Waiting', 'Approved', 'Skipped', 'Purchased'] as const
 
 export type Purpose = typeof purposes[number]
 export type Condition = typeof conditions[number]
 export type Frequency = typeof frequencies[number]
-export type Status = typeof selectableStatuses[number] | 'Discarded'
+export type Status = typeof statusOptions[number]['value'] | 'Discarded'
 export type Decision = typeof decisions[number]
 export type Theme = 'system' | 'light' | 'dark'
+
+export function statusLabel(status: Status) {
+  const value = status === 'Discarded' ? 'Donated' : status
+  return statusOptions.find((option) => option.value === value)?.label ?? status
+}
 
 export interface ItemInput {
   name: string
@@ -22,6 +34,11 @@ export interface ItemInput {
   purchase_url: string | null
   condition: Condition | null
   estimated_resale_price: number | null
+  actual_selling_price: number | null
+  estimated_repair_cost: number | null
+  sold_year: number | null
+  sold_month: number | null
+  sold_day: number | null
   use_frequency: Frequency | null
   status: Status
   notes: string | null
@@ -33,6 +50,7 @@ export interface Item extends ItemInput {
   id: string
   cover_id: string | null
   cost_per_month: { amount: number; approximate: boolean } | null
+  net_item_cost: number | null
   created_at: string
   updated_at: string
 }
@@ -88,6 +106,13 @@ export interface MonthSpending {
 
 export interface Dashboard {
   owned_items: number
+  financial_summary: {
+    historical_purchase_cost: number | null
+    actual_sale_proceeds: number | null
+    net_spending: number | null
+    missing_purchase_prices: number
+    missing_selling_prices: number
+  }
   known_purchase_cost: number
   spending_by_purpose: Spending[]
   spending_by_category: Spending[]
@@ -102,6 +127,7 @@ export interface Dashboard {
   items_for_sale: number
   sale_items: Item[]
   estimated_resale_value: number
+  missing_expected_sale_prices: number
   recently_added: Item[]
 }
 

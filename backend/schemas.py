@@ -52,6 +52,7 @@ LEGACY_STATUSES = {
     "Use more": Status.UNDERUSED,
     "Repair": Status.NEEDS_REPAIR,
     "Sell": Status.TO_SELL,
+    "Donated / discarded": Status.DONATED,
 }
 HISTORICAL_STATUSES = (Status.SOLD, Status.DONATED, Status.DISCARDED)
 
@@ -138,6 +139,11 @@ class ItemFields(Input):
     purchase_url: WebLink | None = None
     condition: Condition | None = None
     estimated_resale_price: Price | None = None
+    actual_selling_price: Price | None = None
+    estimated_repair_cost: Price | None = None
+    sold_year: Year | None = None
+    sold_month: Month | None = None
+    sold_day: Day | None = None
     use_frequency: UseFrequency | None = None
     notes: Text | None = None
     part_number: PartNumber | None = None
@@ -159,8 +165,10 @@ class ItemCreate(ItemFields):
     tags: list[TagName] = Field(default_factory=list)
 
     @model_validator(mode="after")
-    def check_purchase_date(self):
-        validate_purchase_date(self.purchase_year, self.purchase_month, self.purchase_day, date.today())
+    def check_dates(self):
+        today = date.today()
+        validate_purchase_date(self.purchase_year, self.purchase_month, self.purchase_day, today)
+        validate_purchase_date(self.sold_year, self.sold_month, self.sold_day, today, label="sold")
         return self
 
 
@@ -189,6 +197,15 @@ class ItemRead(ItemCreate):
     created_at: str
     updated_at: str
     cover_id: UUID | None = None
+
+    @computed_field
+    @property
+    def net_item_cost(self) -> int | None:
+        if self.status != Status.SOLD:
+            return self.purchase_price
+        if self.purchase_price is None or self.actual_selling_price is None:
+            return None
+        return self.purchase_price - self.actual_selling_price
 
     @computed_field
     @property
@@ -280,8 +297,17 @@ class MediaRead(BaseModel):
     created_at: str
 
 
+class FinancialSummary(BaseModel):
+    historical_purchase_cost: int | None
+    actual_sale_proceeds: int | None
+    net_spending: int | None
+    missing_purchase_prices: int
+    missing_selling_prices: int
+
+
 class Dashboard(BaseModel):
     owned_items: int
+    financial_summary: FinancialSummary
     known_purchase_cost: int
     spending_by_purpose: list[Spending]
     spending_by_category: list[Spending]
@@ -296,4 +322,5 @@ class Dashboard(BaseModel):
     items_for_sale: int
     sale_items: list[ItemRead]
     estimated_resale_value: int
+    missing_expected_sale_prices: int
     recently_added: list[ItemRead]

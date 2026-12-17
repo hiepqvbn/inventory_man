@@ -30,6 +30,11 @@ COLUMNS = (
     ("Purchase month", "purchase_month"),
     ("Purchase day", "purchase_day"),
     ("Purchase link", "purchase_url"),
+    ("Actual selling price (JPY)", "actual_selling_price"),
+    ("Estimated repair cost (JPY)", "estimated_repair_cost"),
+    ("Sold year", "sold_year"),
+    ("Sold month", "sold_month"),
+    ("Sold day", "sold_day"),
 )
 REQUIRED = ("name", "category", "purpose")
 LABELS = {field: heading for heading, field in COLUMNS}
@@ -123,9 +128,9 @@ def _parse_cells(record, fields, category_names):
                 value = category_names.get(_identity(value), value)
             elif field in CHOICE_VALUES:
                 value = CHOICE_VALUES[field].get(_identity(value), value)
-            elif field in {"purchase_price", "estimated_resale_price"}:
+            elif field in {"purchase_price", "estimated_resale_price", "actual_selling_price", "estimated_repair_cost"}:
                 value = _amount(value)
-            elif field in {"purchase_year", "purchase_month", "purchase_day"}:
+            elif field in {"purchase_year", "purchase_month", "purchase_day", "sold_year", "sold_month", "sold_day"}:
                 value = _date_component(value)
             elif field == "tags":
                 value = json.loads(value) if value.startswith("[") else [
@@ -168,8 +173,11 @@ def _preview_rows(content, category_names, existing):
             item = ItemCreate.model_validate(data)
         except ValidationError as exc:
             for issue in exc.errors(include_url=False, include_context=False):
-                field = issue["loc"][0] if issue["loc"] else "Purchased"
-                errors.append(f"{LABELS.get(field, field)}: {issue['msg'].removeprefix('Value error, ')}")
+                message = issue["msg"].removeprefix("Value error, ")
+                if issue["loc"]:
+                    field = issue["loc"][0]
+                    message = f"{LABELS.get(field, field)}: {message}"
+                errors.append(message)
             item = None
         if errors:
             rows.append(PreviewRow(row=number, name=data.get("name"), status="invalid", errors=errors))
