@@ -11,10 +11,10 @@ python3.12 -m venv .venv
 .venv/bin/python -m pip install -r requirements.txt
 npm --prefix frontend ci
 npm --prefix frontend run build
-./start.sh
+./scripts/install-launch-agent.sh
 ```
 
-Open [http://127.0.0.1:8787](http://127.0.0.1:8787). Stop the server with **Ctrl+C** in its terminal. Run the build command again after frontend changes. Port 8787 was free when this project was set up. To change it, run `INVENTORY_PORT=NEW_PORT ./start.sh` and update any Tailscale proxy target.
+Inventory is available on the Mac at [http://127.0.0.1:8787](http://127.0.0.1:8787) and on the LAN at [http://192.168.0.6:8787](http://192.168.0.6:8787). The launcher uses `INVENTORY_HOST=0.0.0.0` and `INVENTORY_PORT=8787` by default. The installer records any host, port, and database overrides supplied in its environment. Keep the default port for the existing Tailscale route.
 
 The default database is `~/Library/Application Support/Inventory/inventory.sqlite3`. Set `INVENTORY_DB_PATH` to an absolute file path to use another database. The initial database contains the default categories and zero inventory and wishlist records.
 
@@ -30,17 +30,20 @@ tailscale serve --bg --https=8443 http://127.0.0.1:8787
 
 In Safari, tap **Share → Add to Home Screen**, enable **Open as Web App**, and tap **Add**. [Apple's iPhone guide](https://support.apple.com/en-az/guide/iphone/iphea86e5236/26/ios/26)
 
-Stop the HTTPS proxy with `tailscale serve --https=8443 off`. Keep the app bound to loopback and use Tailscale Serve for remote access. [Tailscale Serve command reference](https://tailscale.com/docs/reference/tailscale-cli/serve)
+Stop the HTTPS proxy with `tailscale serve --https=8443 off`. Use the LAN address on the trusted local network and keep Tailscale Serve private. [Tailscale Serve command reference](https://tailscale.com/docs/reference/tailscale-cli/serve)
 
-The initial preview runs in the background. Its process ID and log are in `~/Library/Application Support/Inventory/preview.pid` and `preview.log`. To stop the background server, verify that the PID belongs to the Inventory Uvicorn process, then stop it.
+## Service and deployments
+
+The `local.inventory.server` LaunchAgent in `~/Library/LaunchAgents` starts Inventory at login and restarts it when the process exits. Use launchd as the sole production process manager. Logs are in `~/Library/Application Support/Inventory/launchd.log`. [Apple’s LaunchAgent guide](https://developer.apple.com/library/archive/documentation/MacOSX/Conceptual/BPSystemStartup/Chapters/CreatingLaunchdJobs.html)
 
 ```sh
-preview_pid="$(cat "$HOME/Library/Application Support/Inventory/preview.pid")"
-ps -p "$preview_pid" -o command=
-kill "$preview_pid"
+launchctl print "gui/$(id -u)/local.inventory.server"
+launchctl kickstart -k "gui/$(id -u)/local.inventory.server"
 ```
 
-Run `./start.sh` to start it again. A launchd configuration can be installed if requested.
+Build frontend changes with `npm --prefix frontend run build`. After updating backend code, use the launchd restart above and verify the localhost, LAN, and Tailscale endpoints. To update the installation path or environment overrides, rerun `./scripts/install-launch-agent.sh`.
+
+For maintenance, stop the job with `launchctl bootout "gui/$(id -u)/local.inventory.server"`. Start it again with `launchctl bootstrap "gui/$(id -u)" "$HOME/Library/LaunchAgents/local.inventory.server.plist"`.
 
 ## Development and tests
 
@@ -107,7 +110,7 @@ Use **Settings → Download SQLite backup** to download a consistent database sn
 .venv/bin/python -m backend.backup "$HOME/Downloads/inventory-$(date +%F-%H%M%S).sqlite3"
 ```
 
-To restore a snapshot, stop the application, then set `backup` to the downloaded file. Run the integrity check and continue only when it prints `ok`. Use your configured `INVENTORY_DB_PATH` if you override the default.
+To restore a snapshot, stop the LaunchAgent using the maintenance command above, then set `backup` to the downloaded file. Run the integrity check and continue only when it prints `ok`. Use your configured `INVENTORY_DB_PATH` if you override the default.
 
 ```sh
 backup="$HOME/Downloads/inventory-YYYYMMDD-HHMMSS.sqlite3"
@@ -131,5 +134,5 @@ Move the old database and any SQLite sidecar files into a dated folder before co
   cp "$backup" "$db"
   chmod 600 "$db"
 )
-./start.sh
+launchctl bootstrap "gui/$(id -u)" "$HOME/Library/LaunchAgents/local.inventory.server.plist"
 ```

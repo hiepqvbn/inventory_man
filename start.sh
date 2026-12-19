@@ -10,4 +10,10 @@ if [ ! -f frontend/dist/index.html ]; then
   echo "Build the frontend first with npm --prefix frontend run build." >&2
   exit 1
 fi
-exec .venv/bin/python -m uvicorn backend.main:app --host 127.0.0.1 --port "${INVENTORY_PORT:-8787}"
+inventory_host=${INVENTORY_HOST:-0.0.0.0}
+inventory_port=${INVENTORY_PORT:-8787}
+if [ -x /usr/sbin/lsof ] && /usr/sbin/lsof -nP -iTCP:"$inventory_port" -sTCP:LISTEN >/dev/null 2>&1; then
+  echo "TCP port $inventory_port already has a listener. Use launchd to restart Inventory." >&2
+  exit 1
+fi
+exec .venv/bin/python -m uvicorn backend.main:app --host "$inventory_host" --port "$inventory_port" --workers 1
