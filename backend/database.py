@@ -17,8 +17,15 @@ DEFAULT_CATEGORIES = (
 
 def database_path() -> Path:
     override = os.environ.get("INVENTORY_DB_PATH")
-    default = Path.home() / "Library" / "Application Support" / "Inventory" / "inventory.sqlite3"
-    return (Path(override).expanduser() if override else default).resolve()
+    if override:
+        return Path(override).expanduser().resolve()
+
+    configured_directory = os.environ.get("INVENTORY_DATA_DIR")
+    if configured_directory:
+        directory = Path(configured_directory).expanduser()
+    else:
+        directory = Path.home() / "Library" / "Application Support" / "Inventory"
+    return (directory / "inventory.sqlite3").resolve()
 
 
 def open_database(path: Path):

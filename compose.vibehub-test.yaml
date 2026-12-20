@@ -1,0 +1,33 @@
+name: inventory-vibehub-test
+
+x-inventory: &inventory
+  image: inventory-vibehub-test:local
+  pull_policy: never
+
+services:
+  inventory-a:
+    <<: *inventory
+    build:
+      context: .
+      dockerfile: Dockerfile
+    ports:
+      - "127.0.0.1:18787:8787"
+    volumes:
+      - data-a:/data
+    networks: [instance-a]
+
+  inventory-b:
+    <<: *inventory
+    ports:
+      - "127.0.0.1:18788:8787"
+    volumes:
+      - data-b:/data
+    networks: [instance-b]
+
+volumes:
+  data-a:
+  data-b:
+
+networks:
+  instance-a:
+  instance-b:

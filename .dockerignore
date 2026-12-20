@@ -1,0 +1,18 @@
+# Send only application inputs to the builder.
+**
+!requirements.txt
+!backend/*.py
+!frontend/index.html
+!frontend/package.json
+!frontend/package-lock.json
+!frontend/tsconfig.json
+!frontend/vite.config.ts
+!frontend/src/**/*.ts
+!frontend/src/**/*.tsx
+!frontend/src/**/*.css
+!frontend/public/apple-touch-icon.png
+!frontend/public/icon-192.png
+!frontend/public/icon-512.png
+!frontend/public/manifest.webmanifest
+!frontend/public/offline.html
+!frontend/public/sw.js

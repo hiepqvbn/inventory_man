@@ -7,6 +7,7 @@ from uuid import uuid4
 import pytest
 from fastapi.testclient import TestClient
 
+from backend.database import database_path
 from backend.main import create_app
 
 ITEM = {"name": "Camera", "category": "Photography", "purpose": "Fun"}
@@ -22,6 +23,35 @@ def add(client, **fields):
     response = client.post("/api/items", json={**ITEM, **fields})
     assert response.status_code == 201, response.text
     return response.json()
+
+
+def test_database_path_preserves_default_and_allows_overrides(tmp_path, monkeypatch):
+    monkeypatch.setattr("backend.database.Path.home", lambda: tmp_path)
+    monkeypatch.delenv("INVENTORY_DB_PATH", raising=False)
+    monkeypatch.delenv("INVENTORY_DATA_DIR", raising=False)
+
+    assert database_path() == tmp_path / "Library" / "Application Support" / "Inventory" / "inventory.sqlite3"
+
+    monkeypatch.setenv("INVENTORY_DATA_DIR", str(tmp_path / "instance"))
+    assert database_path() == tmp_path / "instance" / "inventory.sqlite3"
+
+    monkeypatch.setenv("INVENTORY_DB_PATH", str(tmp_path / "custom.sqlite3"))
+    assert database_path() == tmp_path / "custom.sqlite3"
+
+
+def test_health_reports_database_readiness_without_details(client):
+    response = client.get("/api/health")
+    assert response.status_code == 200
+    assert response.json() == {"status": "ok"}
+    assert response.headers["cache-control"] == "no-store"
+
+    with closing(connect(client.app.state.database_path)) as db, db:
+        db.execute("DROP TABLE categories")
+
+    response = client.get("/api/health")
+    assert response.status_code == 503
+    assert response.json() == {"detail": "Inventory is unavailable."}
+    assert response.headers["cache-control"] == "no-store"
 
 
 def test_item_crud_filters_and_safe_retry(client):

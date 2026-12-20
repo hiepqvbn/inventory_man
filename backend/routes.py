@@ -4,9 +4,10 @@ from tempfile import TemporaryDirectory
 from typing import Annotated, Literal
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
 from fastapi.responses import FileResponse
 from sqlalchemy import select
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 from starlette.background import BackgroundTask
 
@@ -25,7 +26,10 @@ Db = Annotated[Session, Depends(get_db)]
 
 @router.get("/health")
 def health(db: Db):
-    db.execute(select(1))
+    try:
+        db.execute(select(1).select_from(Category).limit(1))
+    except SQLAlchemyError as error:
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "Inventory is unavailable.") from error
     return {"status": "ok"}
 
 

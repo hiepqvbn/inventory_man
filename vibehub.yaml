@@ -1,0 +1,41 @@
+spec_version: "0.1"
+app:
+  id: local.hiepqvbn.inventory
+  name: Inventory
+  version: "1.2.0"
+  description: Personal inventory and wishlist with photos and document attachments.
+package:
+  architectures: [arm64]
+  build:
+    context: .
+    dockerfile: Dockerfile
+http:
+  internal_port: 8787
+  health_path: /api/health
+storage:
+  - name: app-data
+    path: /data
+    config_key: INVENTORY_DATA_DIR
+configuration:
+  - key: INVENTORY_DATA_DIR
+    required: false
+    secret: false
+  - key: INVENTORY_DB_PATH
+    required: false
+    secret: false
+  - key: INVENTORY_HOST
+    required: false
+    secret: false
+  - key: INVENTORY_PORT
+    required: false
+    secret: false
+network:
+  ingress: instance_gateway
+  egress: deny
+authentication:
+  mode: standalone
+capabilities: [health, backup, upgrade]
+upgrade:
+  instructions: docs/CONTAINER_DEPLOYMENT.md
+  database_migration: on_start
+  backup_required: true
